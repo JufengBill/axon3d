@@ -1,5 +1,5 @@
-plot3d-rs
-Copyright (c) 2026 plot3d-rs contributors
+Axon3D
+Copyright (c) 2026 Axon3D contributors
 
 This project includes a from-scratch Rust implementation of a 3D plotting
 engine. Public API concepts and the retained C++ reference tree are inspired by
@@ -9,5 +9,6 @@ QwtPlot3D:
   Copyright (C) 2003-2005 Michael Bieber
   License: zlib-style (see COPYING)
 
+The product name Axon3D is independent of Qwt / QwtPlot3D.
 Altered / derived reference sources in this repository are plainly marked by
 being hosted outside the original upstream distribution.

@@ -37,4 +37,4 @@ Cargo.lock
 Thumbs.db
 
 # Generated FFI headers (regenerate via cbindgen)
-# bindings/cpp/plot3d.h is intentional source of truth once checked in
+# bindings/cpp/axon3d.h is the curated C ABI source of truth

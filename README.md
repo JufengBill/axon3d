@@ -1,35 +1,42 @@
-# plot3d-rs
+# Axon3D
 
-Rust rewrite of a 3D surface/plot engine inspired by [QwtPlot3D](https://qwtplot3d.sourceforge.net/),
-with a stable C ABI for Qt / C++ hosts.
-
-This repository currently keeps the historical C++/Qt sources under `src/` and `include/`
-as a reference while the Rust crates are built out.
+Rust 3D surface/plot engine with a stable C ABI for Qt / C++ hosts.
+Inspired by [QwtPlot3D](https://qwtplot3d.sourceforge.net/) (reference sources kept in-tree); public identity is **Axon3D** only.
 
 ## Layout
 
 ```
 crates/
-  plot3d-core/     # math, data, scene (no Qt)
-  plot3d-render/   # GPU draw commands (OpenGL first)
-  plot3d-ffi/      # C ABI (cdylib)
+  axon3d-core/     # math, data, scene (no Qt)
+  axon3d-render/   # GPU draw commands (OpenGL first; wgpu later)
+  axon3d-ffi/      # C ABI (cdylib)
 bindings/
-  cpp/             # generated / curated C header
+  cpp/axon3d.h     # C header for Qt/C++
   qt/              # thin QOpenGLWidget host (later)
-legacy/            # (optional) pointer to reference C++ — sources remain at repo root for now
+src/ include/      # legacy C++ reference (not the product API)
 ```
 
 ## Status
 
-Phase 0: repository bootstrap. Rust toolchain required (`rustup`).
+Phase 0 bootstrap. Decisions: OpenGL first, OROS open-sourced, GitHub hosting, dedicated staffing — see `docs/DECISIONS.md`.
 
 ```bash
-cargo build
 cargo test
+```
+
+## C ABI (sketch)
+
+```c
+#include "axon3d.h"
+
+Axon3DHandle* h = axon3d_create();
+axon3d_load_grid_f64(h, z, cols, rows, xmin, xmax, ymin, ymax);
+axon3d_set_oros_face_wall(h, 1);
+axon3d_destroy(h);
 ```
 
 ## License
 
-- Historical QwtPlot3D sources: see `COPYING` (zlib-style, Michael Bieber).
-- New Rust code: MIT OR Apache-2.0 — see `LICENSE-MIT` and `LICENSE-APACHE`.
-- Attribution: see `NOTICE`.
+- Historical QwtPlot3D sources: `COPYING` (zlib-style, Michael Bieber).
+- New Axon3D code: MIT OR Apache-2.0 (`LICENSE-MIT`, `LICENSE-APACHE`).
+- Attribution: `NOTICE`.

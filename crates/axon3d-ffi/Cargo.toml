@@ -1,6 +1,6 @@
 [package]
-name = "plot3d-ffi"
-description = "C ABI for plot3d-rs (cdylib for Qt/C++)"
+name = "axon3d-ffi"
+description = "C ABI for Axon3D (cdylib for Qt/C++)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,5 +11,5 @@ repository.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-plot3d-core = { workspace = true }
-plot3d-render = { workspace = true }
+axon3d-core = { workspace = true }
+axon3d-render = { workspace = true }

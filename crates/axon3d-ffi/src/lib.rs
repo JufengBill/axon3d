@@ -1,31 +1,31 @@
-//! C ABI surface for Qt / C++ hosts.
+//! C ABI surface for Qt / C++ hosts (Axon3D).
 //!
-//! Ownership: `plot3d_create` allocates; caller must `plot3d_destroy`.
+//! Ownership: `axon3d_create` allocates; caller must `axon3d_destroy`.
 //! Strings (when added) are UTF-8. GL context is owned by the host.
 
-use plot3d_core::{GridData, PlotDocument};
+use axon3d_core::{GridData, PlotDocument};
 use std::os::raw::{c_double, c_int};
 
 /// Opaque plot handle for C.
-pub struct Plot3DHandle {
+pub struct Axon3DHandle {
     doc: PlotDocument,
 }
 
 /// Create an empty plot. Returns null on allocation failure (rare).
 #[no_mangle]
-pub extern "C" fn plot3d_create() -> *mut Plot3DHandle {
-    let handle = Box::new(Plot3DHandle {
+pub extern "C" fn axon3d_create() -> *mut Axon3DHandle {
+    let handle = Box::new(Axon3DHandle {
         doc: PlotDocument::new(),
     });
     Box::into_raw(handle)
 }
 
-/// Destroy a plot created by `plot3d_create`. No-op on null.
+/// Destroy a plot created by `axon3d_create`. No-op on null.
 ///
 /// # Safety
-/// `h` must be null or a pointer from `plot3d_create` that was not destroyed yet.
+/// `h` must be null or a pointer from `axon3d_create` that was not destroyed yet.
 #[no_mangle]
-pub unsafe extern "C" fn plot3d_destroy(h: *mut Plot3DHandle) {
+pub unsafe extern "C" fn axon3d_destroy(h: *mut Axon3DHandle) {
     if !h.is_null() {
         drop(Box::from_raw(h));
     }
@@ -36,8 +36,8 @@ pub unsafe extern "C" fn plot3d_destroy(h: *mut Plot3DHandle) {
 /// # Safety
 /// `z` must point to `cols * rows` doubles (or `h`/dims invalid → error).
 #[no_mangle]
-pub unsafe extern "C" fn plot3d_load_grid_f64(
-    h: *mut Plot3DHandle,
+pub unsafe extern "C" fn axon3d_load_grid_f64(
+    h: *mut Axon3DHandle,
     z: *const c_double,
     cols: u32,
     rows: u32,
@@ -63,7 +63,7 @@ pub unsafe extern "C" fn plot3d_load_grid_f64(
 /// # Safety
 /// `h` must be a valid handle or null (null → no-op).
 #[no_mangle]
-pub unsafe extern "C" fn plot3d_set_oros_face_wall(h: *mut Plot3DHandle, on: c_int) {
+pub unsafe extern "C" fn axon3d_set_oros_face_wall(h: *mut Axon3DHandle, on: c_int) {
     if h.is_null() {
         return;
     }
@@ -75,8 +75,8 @@ pub unsafe extern "C" fn plot3d_set_oros_face_wall(h: *mut Plot3DHandle, on: c_i
 /// # Safety
 /// `h` must be a valid handle or null (null → no-op).
 #[no_mangle]
-pub unsafe extern "C" fn plot3d_set_oros_view(
-    h: *mut Plot3DHandle,
+pub unsafe extern "C" fn axon3d_set_oros_view(
+    h: *mut Axon3DHandle,
     skew_deg: c_double,
     floor_open: c_double,
     wall_height: c_double,
@@ -95,8 +95,8 @@ pub unsafe extern "C" fn plot3d_set_oros_view(
 /// # Safety
 /// `h` and all `out_*` must be valid when non-null; all six outs required.
 #[no_mangle]
-pub unsafe extern "C" fn plot3d_hull(
-    h: *const Plot3DHandle,
+pub unsafe extern "C" fn axon3d_hull(
+    h: *const Axon3DHandle,
     out_min_x: *mut c_double,
     out_min_y: *mut c_double,
     out_min_z: *mut c_double,
@@ -133,11 +133,11 @@ mod tests {
     #[test]
     fn create_load_hull_destroy() {
         unsafe {
-            let h = plot3d_create();
+            let h = axon3d_create();
             assert!(!h.is_null());
             let z = [0.0_f64, 1.0, 2.0, 3.0];
             assert_eq!(
-                plot3d_load_grid_f64(h, z.as_ptr(), 2, 2, 0.0, 10.0, 0.0, 20.0),
+                axon3d_load_grid_f64(h, z.as_ptr(), 2, 2, 0.0, 10.0, 0.0, 20.0),
                 0
             );
             let mut min_x = 0.0;
@@ -147,7 +147,7 @@ mod tests {
             let mut max_y = 0.0;
             let mut max_z = 0.0;
             assert_eq!(
-                plot3d_hull(
+                axon3d_hull(
                     h, &mut min_x, &mut min_y, &mut min_z, &mut max_x, &mut max_y, &mut max_z
                 ),
                 0
@@ -155,7 +155,7 @@ mod tests {
             assert_eq!(min_x, 0.0);
             assert_eq!(max_x, 10.0);
             assert_eq!(max_z, 3.0);
-            plot3d_destroy(h);
+            axon3d_destroy(h);
         }
     }
 }

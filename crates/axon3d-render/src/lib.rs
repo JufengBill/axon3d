@@ -1,11 +1,11 @@
-//! Rendering facade. Phase 0 is a stub: mesh extraction only.
+//! Rendering facade for Axon3D. Phase 0 is a stub: mesh extraction only.
 //!
 //! Later: glow/OpenGL draw path that assumes the host already made a GL context
 //! current (Qt `QOpenGLWidget::paintGL`).
 
 #![deny(missing_docs)]
 
-use plot3d_core::{GridData, Triple};
+use axon3d_core::{GridData, Triple};
 
 /// Triangle mesh in world space (interleaved-friendly).
 #[derive(Debug, Clone, Default)]
@@ -69,7 +69,7 @@ pub fn mesh_from_grid(grid: &GridData) -> Mesh {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use plot3d_core::GridData;
+    use axon3d_core::GridData;
 
     #[test]
     fn two_by_two_grid_makes_two_tris() {

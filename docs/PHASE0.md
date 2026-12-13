@@ -1,16 +1,16 @@
 # Phase 0 — bootstrap
 
-Done in this repo snapshot:
+Done:
 
-- Isolated tree at `D:\repos\qwtplot3d` (not under HYCode)
-- Build artifacts removed (`tmp/`, qmake Makefiles, PDBs, …)
-- Workspace crates: `plot3d-core`, `plot3d-render`, `plot3d-ffi`
-- C header stub: `bindings/cpp/plot3d.h`
-- Dual license for new code: MIT OR Apache-2.0; legacy `COPYING` retained
+- Isolated tree (not under HYCode); build artifacts removed
+- Brand **Axon3D**; crates `axon3d-core` / `axon3d-render` / `axon3d-ffi`
+- C header `bindings/cpp/axon3d.h`
+- Dual license for new code; legacy `COPYING` retained
+- Decisions locked in [DECISIONS.md](DECISIONS.md)
 
-## Next (Phase 0 remainder)
+## Next
 
-1. Install Rust: https://rustup.rs/ then `cargo test`
-2. Inventory HY-facing APIs from legacy `include/qwt3d_plot.h` → `docs/capability-matrix.md`
-3. Decide public name / remote (`plot3d-rs` vs other)
-4. First real render path behind `plot3d_paint` (host-provided GL context)
+1. Install Rust (`rustup`) → `cargo test`
+2. Capability matrix from legacy `include/qwt3d_plot.h` → `docs/capability-matrix.md`
+3. Create GitHub repo `axon3d` and set `repository` URL in workspace `Cargo.toml`
+4. First GL paint path (`axon3d_paint`, host-provided context)

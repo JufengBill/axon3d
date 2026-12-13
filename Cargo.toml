@@ -1,18 +1,18 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/plot3d-core",
-    "crates/plot3d-render",
-    "crates/plot3d-ffi",
+    "crates/axon3d-core",
+    "crates/axon3d-render",
+    "crates/axon3d-ffi",
 ]
 
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/example/plot3d-rs"
-authors = ["plot3d-rs contributors"]
+repository = "https://github.com/example/axon3d"
+authors = ["Axon3D contributors"]
 
 [workspace.dependencies]
-plot3d-core = { path = "crates/plot3d-core" }
-plot3d-render = { path = "crates/plot3d-render" }
+axon3d-core = { path = "crates/axon3d-core" }
+axon3d-render = { path = "crates/axon3d-render" }

@@ -1,7 +1,7 @@
-//! Core types for plot3d-rs: points, hulls, grid data, and view transforms.
+//! Core types for Axon3D: points, hulls, grid data, and view transforms.
 //!
 //! This crate has no GUI or GPU dependency. Qt/C++ hosts talk to the engine
-//! through `plot3d-ffi`; rendering lives in `plot3d-render`.
+//! through `axon3d-ffi`; rendering lives in `axon3d-render`.
 
 #![deny(missing_docs)]
 
