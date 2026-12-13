@@ -4,7 +4,7 @@ Open-source **3D surface/plot engine** in Rust with a stable **C ABI** and a
 **property-driven Qt widget** for Qt/C++ hosts.
 
 **Repo:** https://github.com/JufengBill/axon3d  
-**Version:** 0.3.0
+**Version:** 0.3.1
 
 ## Who is this for?
 
@@ -39,7 +39,7 @@ plot->loadGrid(z, cols, rows, xmin, xmax, ymin, ymax);
 
 Docs: [INTEGRATING.md](docs/INTEGRATING.md) · [ABI.md](docs/ABI.md) · [capability-matrix.md](docs/capability-matrix.md)
 
-## Features (v0.3)
+## Features (v0.3.1)
 
 - Grid / XYZ-sample surfaces → VBO
 - `Q_PROPERTY` appearance: viewMode, background, box/frame, legend, grid sides
