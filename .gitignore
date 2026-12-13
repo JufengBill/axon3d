@@ -24,8 +24,6 @@ qrc_*.cpp
 # Rust
 /target/
 **/target/
-Cargo.lock
-# keep lockfile for binaries later if desired; workspace lib can omit for now
 
 # IDE / OS
 .vs/

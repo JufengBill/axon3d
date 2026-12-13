@@ -1,0 +1,27 @@
+# qt_surface
+
+Minimal Qt6/Qt5 demo for Axon3D.
+
+## Prerequisites
+
+- Rust (`rustup`), MSVC toolchain on Windows
+- Qt with OpenGL Widgets
+
+## Build
+
+From repo root:
+
+```powershell
+.\scripts\build_ffi.ps1
+cd examples\qt_surface
+qmake qt_surface.pro
+nmake   # or mingw32-make / jom
+```
+
+Ensure `axon3d.dll` is on `PATH` or beside the exe (`target\release\`).
+
+## Controls
+
+- Left-drag: rotate (or OROS skew/open when checked)
+- Wheel: zoom
+- Buttons: stride, overlay cursor, save PNG

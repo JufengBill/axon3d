@@ -8,9 +8,11 @@ Done:
 - Dual license for new code; legacy `COPYING` retained
 - Decisions locked in [DECISIONS.md](DECISIONS.md)
 
-## Next
+## Done (beyond bootstrap)
 
-1. Install Rust (`rustup`) → `cargo test`
-2. Capability matrix from legacy `include/qwt3d_plot.h` → `docs/capability-matrix.md`
-3. Create GitHub repo `axon3d` and set `repository` URL in workspace `Cargo.toml`
-4. First GL paint path (`axon3d_paint`, host-provided context)
+- Rust installed; `cargo test` green
+- Capability matrix, ABI, PERF docs
+- glow VBO paint + Qt `Axon3DWidget` + `examples/qt_surface`
+- Tag target: `v0.1.0`
+
+See [CHANGELOG.md](../CHANGELOG.md).

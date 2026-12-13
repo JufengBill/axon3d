@@ -8,12 +8,23 @@
 extern "C" {
 #endif
 
+#if defined(_WIN32) && !defined(AXON3D_STATIC)
+#  ifdef AXON3D_BUILD
+#    define AXON3D_API __declspec(dllexport)
+#  else
+#    define AXON3D_API __declspec(dllimport)
+#  endif
+#else
+#  define AXON3D_API
+#endif
+
 typedef struct Axon3DHandle Axon3DHandle;
+typedef void* (*Axon3DGetProc)(const char* name);
 
-Axon3DHandle* axon3d_create(void);
-void axon3d_destroy(Axon3DHandle* h);
+AXON3D_API Axon3DHandle* axon3d_create(void);
+AXON3D_API void axon3d_destroy(Axon3DHandle* h);
 
-int axon3d_load_grid_f64(
+AXON3D_API int axon3d_load_grid_f64(
     Axon3DHandle* h,
     const double* z,
     uint32_t cols,
@@ -23,14 +34,31 @@ int axon3d_load_grid_f64(
     double ymin,
     double ymax);
 
-void axon3d_set_oros_face_wall(Axon3DHandle* h, int on);
-void axon3d_set_oros_view(
+AXON3D_API void axon3d_set_mesh_stride(Axon3DHandle* h, uint32_t stride);
+AXON3D_API void axon3d_set_rotation(Axon3DHandle* h, double x, double y, double z);
+AXON3D_API void axon3d_set_zoom(Axon3DHandle* h, double zoom);
+AXON3D_API void axon3d_set_scale(Axon3DHandle* h, double x, double y, double z);
+AXON3D_API void axon3d_set_shift(Axon3DHandle* h, double x, double y, double z);
+AXON3D_API void axon3d_set_ortho(Axon3DHandle* h, int ortho);
+
+AXON3D_API void axon3d_set_oros_face_wall(Axon3DHandle* h, int on);
+AXON3D_API void axon3d_set_oros_view(
     Axon3DHandle* h,
     double skew_deg,
     double floor_open,
     double wall_height);
 
-int axon3d_hull(
+AXON3D_API void axon3d_resize(Axon3DHandle* h, int width, int height, float dpi_scale);
+
+AXON3D_API int axon3d_map_world_to_widget(
+    const Axon3DHandle* h,
+    double x,
+    double y,
+    double z,
+    double* out_px,
+    double* out_py);
+
+AXON3D_API int axon3d_hull(
     const Axon3DHandle* h,
     double* out_min_x,
     double* out_min_y,
@@ -38,6 +66,26 @@ int axon3d_hull(
     double* out_max_x,
     double* out_max_y,
     double* out_max_z);
+
+AXON3D_API void axon3d_clear_overlays(Axon3DHandle* h);
+AXON3D_API int axon3d_add_overlay_polyline(
+    Axon3DHandle* h,
+    const double* xyz,
+    uint32_t count,
+    float r,
+    float g,
+    float b,
+    float a,
+    float width);
+
+AXON3D_API void axon3d_set_axis_titles(
+    Axon3DHandle* h,
+    const char* left,
+    const char* bottom,
+    const char* right);
+
+AXON3D_API int axon3d_gl_init(Axon3DHandle* h, Axon3DGetProc get_proc);
+AXON3D_API int axon3d_paint(Axon3DHandle* h);
 
 #ifdef __cplusplus
 }

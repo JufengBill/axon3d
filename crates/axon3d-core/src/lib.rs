@@ -1,9 +1,16 @@
-//! Core types for Axon3D: points, hulls, grid data, and view transforms.
-//!
-//! This crate has no GUI or GPU dependency. Qt/C++ hosts talk to the engine
-//! through `axon3d-ffi`; rendering lives in `axon3d-render`.
+//! Axon3D core: data, transforms, colormap (no GUI / GPU).
 
 #![deny(missing_docs)]
+
+mod colormap;
+mod mat4;
+mod mesh;
+mod view;
+
+pub use colormap::{ColorRgba, LinearColormap};
+pub use mat4::Mat4;
+pub use mesh::{ColoredMesh, axis_box_lines, legend_color_samples, mesh_from_grid_colored};
+pub use view::{OrosView, ViewParams, Viewport, build_view_projection, map_world_to_widget};
 
 /// A 3D point in data / world space.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -25,6 +32,32 @@ impl Triple {
     /// Origin.
     pub const fn zero() -> Self {
         Self::new(0.0, 0.0, 0.0)
+    }
+
+    /// Euclidean length.
+    pub fn length(self) -> f64 {
+        (self.x * self.x + self.y * self.y + self.z * self.z).sqrt()
+    }
+}
+
+impl std::ops::Add for Triple {
+    type Output = Self;
+    fn add(self, rhs: Self) -> Self {
+        Self::new(self.x + rhs.x, self.y + rhs.y, self.z + rhs.z)
+    }
+}
+
+impl std::ops::Sub for Triple {
+    type Output = Self;
+    fn sub(self, rhs: Self) -> Self {
+        Self::new(self.x - rhs.x, self.y - rhs.y, self.z - rhs.z)
+    }
+}
+
+impl std::ops::Div<f64> for Triple {
+    type Output = Self;
+    fn div(self, rhs: f64) -> Self {
+        Self::new(self.x / rhs, self.y / rhs, self.z / rhs)
     }
 }
 
@@ -59,6 +92,16 @@ impl Hull {
     /// Whether the hull has finite extents.
     pub fn is_valid(&self) -> bool {
         self.min.x <= self.max.x && self.min.y <= self.max.y && self.min.z <= self.max.z
+    }
+
+    /// Center point.
+    pub fn center(self) -> Triple {
+        (self.min + self.max) / 2.0
+    }
+
+    /// Half-diagonal length (legacy QwtPlot3D "radius").
+    pub fn radius(self) -> f64 {
+        (self.center() - self.min).length()
     }
 }
 
@@ -109,6 +152,29 @@ impl GridData {
         })
     }
 
+    /// Sample spacing helpers.
+    pub fn x_at(&self, c: u32) -> f64 {
+        if self.cols <= 1 {
+            self.xmin
+        } else {
+            self.xmin + (self.xmax - self.xmin) * (c as f64) / ((self.cols - 1) as f64)
+        }
+    }
+
+    /// Y coordinate at row.
+    pub fn y_at(&self, r: u32) -> f64 {
+        if self.rows <= 1 {
+            self.ymin
+        } else {
+            self.ymin + (self.ymax - self.ymin) * (r as f64) / ((self.rows - 1) as f64)
+        }
+    }
+
+    /// Z at (col, row).
+    pub fn z_at(&self, c: u32, r: u32) -> f64 {
+        self.z[(r * self.cols + c) as usize]
+    }
+
     /// Compute the data hull (including Z range).
     pub fn hull(&self) -> Hull {
         let mut h = Hull::empty();
@@ -116,97 +182,60 @@ impl GridData {
             return h;
         }
         for r in 0..self.rows {
-            let y = if self.rows == 1 {
-                self.ymin
-            } else {
-                self.ymin
-                    + (self.ymax - self.ymin) * (r as f64) / ((self.rows - 1) as f64)
-            };
             for c in 0..self.cols {
-                let x = if self.cols == 1 {
-                    self.xmin
-                } else {
-                    self.xmin
-                        + (self.xmax - self.xmin) * (c as f64) / ((self.cols - 1) as f64)
-                };
-                let z = self.z[(r * self.cols + c) as usize];
-                h.include(Triple::new(x, y, z));
+                h.include(Triple::new(self.x_at(c), self.y_at(r), self.z_at(c, r)));
             }
         }
         h
     }
-}
 
-/// Camera / object view parameters (Euler + scale + zoom).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ViewParams {
-    /// Rotation around X (degrees).
-    pub x_rot: f64,
-    /// Rotation around Y (degrees).
-    pub y_rot: f64,
-    /// Rotation around Z (degrees).
-    pub z_rot: f64,
-    /// Object shift X.
-    pub x_shift: f64,
-    /// Object shift Y.
-    pub y_shift: f64,
-    /// Object shift Z.
-    pub z_shift: f64,
-    /// Scale X.
-    pub x_scale: f64,
-    /// Scale Y.
-    pub y_scale: f64,
-    /// Scale Z.
-    pub z_scale: f64,
-    /// Zoom factor.
-    pub zoom: f64,
-    /// Orthographic when true.
-    pub ortho: bool,
-}
-
-impl Default for ViewParams {
-    fn default() -> Self {
+    /// Downsample by stride (keep every `stride`-th sample). `stride >= 1`.
+    pub fn downsampled(&self, stride: u32) -> Self {
+        let stride = stride.max(1);
+        let cols = ((self.cols + stride - 1) / stride).max(1);
+        let rows = ((self.rows + stride - 1) / stride).max(1);
+        let mut z = Vec::with_capacity((cols * rows) as usize);
+        for r in 0..rows {
+            let sr = (r * stride).min(self.rows - 1);
+            for c in 0..cols {
+                let sc = (c * stride).min(self.cols - 1);
+                z.push(self.z_at(sc, sr));
+            }
+        }
         Self {
-            x_rot: 30.0,
-            y_rot: 0.0,
-            z_rot: 45.0,
-            x_shift: 0.0,
-            y_shift: 0.0,
-            z_shift: 0.0,
-            x_scale: 1.0,
-            y_scale: 1.0,
-            z_scale: 1.0,
-            zoom: 1.0,
-            ortho: true,
+            cols,
+            rows,
+            xmin: self.xmin,
+            xmax: self.xmax,
+            ymin: self.ymin,
+            ymax: self.ymax,
+            z,
         }
     }
 }
 
-/// OROS-style isometric face-wall parameters (HY extensions).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct OrosView {
-    /// When true, use face-wall projection instead of free Euler orbit.
-    pub face_wall: bool,
-    /// Horizontal depth-line skew in degrees.
-    pub depth_skew_deg: f64,
-    /// Floor open vs back wall.
-    pub floor_open: f64,
-    /// Z wall height scale.
-    pub wall_height: f64,
+/// Polyline overlay in world space (e.g. waterfall cursors).
+#[derive(Debug, Clone)]
+pub struct OverlayPolyline {
+    /// Vertices.
+    pub points: Vec<Triple>,
+    /// RGBA 0..1.
+    pub color: ColorRgba,
+    /// Line width in pixels (hint).
+    pub width: f32,
 }
 
-impl Default for OrosView {
+impl Default for OverlayPolyline {
     fn default() -> Self {
         Self {
-            face_wall: false,
-            depth_skew_deg: 0.0,
-            floor_open: 0.0,
-            wall_height: 1.0,
+            points: Vec::new(),
+            color: ColorRgba::rgb(1.0, 1.0, 0.0),
+            width: 2.0,
         }
     }
 }
 
-/// Plot document held by the engine (data + view).
+/// Plot document held by the engine (data + view + overlays).
 #[derive(Debug, Clone, Default)]
 pub struct PlotDocument {
     /// Optional grid surface.
@@ -215,12 +244,27 @@ pub struct PlotDocument {
     pub view: ViewParams,
     /// OROS projection knobs.
     pub oros: OrosView,
+    /// Widget viewport.
+    pub viewport: Viewport,
+    /// Mesh resolution stride (>=1). Larger = fewer triangles.
+    pub mesh_stride: u32,
+    /// Overlay polylines.
+    pub overlays: Vec<OverlayPolyline>,
+    /// Screen-space axis titles (drawn by host or textured later).
+    pub axis_title_left: String,
+    /// Bottom title.
+    pub axis_title_bottom: String,
+    /// Right title.
+    pub axis_title_right: String,
 }
 
 impl PlotDocument {
     /// New empty document.
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            mesh_stride: 1,
+            ..Self::default()
+        }
     }
 
     /// Load / replace grid data.
@@ -232,6 +276,13 @@ impl PlotDocument {
     pub fn hull(&self) -> Option<Hull> {
         self.grid.as_ref().map(|g| g.hull())
     }
+
+    /// Effective grid after stride.
+    pub fn effective_grid(&self) -> Option<GridData> {
+        self.grid
+            .as_ref()
+            .map(|g| g.downsampled(self.mesh_stride.max(1)))
+    }
 }
 
 #[cfg(test)]
@@ -240,16 +291,7 @@ mod tests {
 
     #[test]
     fn grid_hull_includes_corners() {
-        let g = GridData::from_z(
-            vec![0.0, 1.0, 2.0, 3.0],
-            2,
-            2,
-            0.0,
-            10.0,
-            0.0,
-            20.0,
-        )
-        .unwrap();
+        let g = GridData::from_z(vec![0.0, 1.0, 2.0, 3.0], 2, 2, 0.0, 10.0, 0.0, 20.0).unwrap();
         let h = g.hull();
         assert!(h.is_valid());
         assert_eq!(h.min.x, 0.0);
@@ -263,5 +305,14 @@ mod tests {
     #[test]
     fn grid_rejects_bad_len() {
         assert!(GridData::from_z(vec![1.0], 2, 2, 0.0, 1.0, 0.0, 1.0).is_none());
+    }
+
+    #[test]
+    fn downsample_halves() {
+        let g = GridData::from_z((0..16).map(|i| i as f64).collect(), 4, 4, 0.0, 1.0, 0.0, 1.0)
+            .unwrap();
+        let d = g.downsampled(2);
+        assert_eq!(d.cols, 2);
+        assert_eq!(d.rows, 2);
     }
 }
