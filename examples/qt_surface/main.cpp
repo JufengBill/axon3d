@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMainWindow>
@@ -43,11 +44,25 @@ int main(int argc, char** argv)
 
     auto* side = new QVBoxLayout;
     auto* oros = new QCheckBox(QStringLiteral("OROS face wall"));
+    auto* logZ = new QCheckBox(QStringLiteral("Log Z colormap"));
+    auto* legend = new QCheckBox(QStringLiteral("Legend"));
+    legend->setChecked(true);
+    auto* style = new QComboBox;
+    style->addItem(QStringLiteral("Filled"), 1);
+    style->addItem(QStringLiteral("Filled+Mesh"), 2);
+    style->addItem(QStringLiteral("Wireframe"), 3);
+    style->addItem(QStringLiteral("Points"), 4);
+    style->addItem(QStringLiteral("None"), 0);
     auto* stride = new QPushButton(QStringLiteral("Toggle stride 1/4"));
-    auto* overlay = new QPushButton(QStringLiteral("Add mid cursor"));
+    auto* overlay = new QPushButton(QStringLiteral("Add mid polyline"));
     auto* save = new QPushButton(QStringLiteral("Save PNG"));
-    auto* hint = new QLabel(QStringLiteral("Drag: rotate / OROS\nWheel: zoom"));
+    auto* hint = new QLabel(QStringLiteral(
+        "Public Axon3D demo\nDrag: rotate/OROS\nWheel: zoom"));
+    side->addWidget(new QLabel(QStringLiteral("Plot style")));
+    side->addWidget(style);
     side->addWidget(oros);
+    side->addWidget(logZ);
+    side->addWidget(legend);
     side->addWidget(stride);
     side->addWidget(overlay);
     side->addWidget(save);
@@ -62,10 +77,18 @@ int main(int argc, char** argv)
     const auto z = makeSinc(n);
     plot->loadGrid(z.data(), n, n, -8.0, 8.0, -8.0, 8.0);
     plot->setAxisTitles(QStringLiteral("Y"), QStringLiteral("X"), QStringLiteral("Z"));
-    plot->setOrosFaceWall(false);
+    plot->setPlotStyle(1);
 
     bool bigStride = false;
     QObject::connect(oros, &QCheckBox::toggled, plot, &Axon3DWidget::setOrosFaceWall);
+    QObject::connect(logZ, &QCheckBox::toggled, plot, [plot](bool on) {
+        plot->setAxisLog(2, on);
+    });
+    QObject::connect(legend, &QCheckBox::toggled, plot, &Axon3DWidget::setLegendVisible);
+    QObject::connect(style, QOverload<int>::of(&QComboBox::currentIndexChanged), plot,
+                     [plot, style](int) {
+                         plot->setPlotStyle(style->currentData().toInt());
+                     });
     QObject::connect(stride, &QPushButton::clicked, plot, [plot, &bigStride]() {
         bigStride = !bigStride;
         plot->setMeshStride(bigStride ? 4u : 1u);
@@ -76,9 +99,8 @@ int main(int argc, char** argv)
         const unsigned r = n / 2;
         for (unsigned c = 0; c < n; ++c) {
             const double x = -8.0 + 16.0 * c / (n - 1);
-            const double y = 0.0;
             xyz.push_back(x);
-            xyz.push_back(y);
+            xyz.push_back(0.0);
             xyz.push_back(z[r * n + c]);
         }
         plot->addOverlayPolyline(xyz.data(), n, 1.f, 1.f, 0.f, 1.f, 2.f);

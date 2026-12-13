@@ -22,6 +22,9 @@ Ensure `axon3d.dll` is on `PATH` or beside the exe (`target\release\`).
 
 ## Controls
 
+- Plot style / OROS / log-Z colormap / legend
 - Left-drag: rotate (or OROS skew/open when checked)
 - Wheel: zoom
-- Buttons: stride, overlay cursor, save PNG
+- Buttons: stride, overlay polyline, save PNG
+
+See `docs/INTEGRATING.md` for third-party integration.

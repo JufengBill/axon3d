@@ -153,6 +153,63 @@ void Axon3DWidget::setMeshStride(unsigned stride)
     update();
 }
 
+void Axon3DWidget::setPlotStyle(int style)
+{
+    if (m_handle) {
+        axon3d_set_plot_style(m_handle, style);
+    }
+    update();
+}
+
+void Axon3DWidget::setFloorStyle(int style)
+{
+    if (m_handle) {
+        axon3d_set_floor_style(m_handle, style);
+    }
+    update();
+}
+
+void Axon3DWidget::setCoordStyle(int style)
+{
+    if (m_handle) {
+        axon3d_set_coord_style(m_handle, style);
+    }
+    update();
+}
+
+void Axon3DWidget::setAxisLog(int axis, bool isLog)
+{
+    if (m_handle) {
+        axon3d_set_axis_log(m_handle, axis, isLog ? 1 : 0);
+    }
+    update();
+}
+
+void Axon3DWidget::setLegendVisible(bool on)
+{
+    if (m_handle) {
+        axon3d_set_legend_visible(m_handle, on ? 1 : 0);
+    }
+    update();
+}
+
+void Axon3DWidget::setMouseEnabled(bool on)
+{
+    if (m_handle) {
+        axon3d_set_mouse_enabled(m_handle, on ? 1 : 0);
+    }
+}
+
+bool Axon3DWidget::mouseEnabled() const
+{
+    return m_handle && axon3d_mouse_enabled(m_handle) != 0;
+}
+
+bool Axon3DWidget::meshNeedsRebuild() const
+{
+    return m_handle && axon3d_mesh_needs_rebuild(m_handle) != 0;
+}
+
 void Axon3DWidget::setAxisTitles(const QString& left, const QString& bottom, const QString& right)
 {
     m_titleLeft = left;
@@ -200,7 +257,7 @@ void Axon3DWidget::mouseMoveEvent(QMouseEvent* e)
 {
     const QPoint d = e->pos() - m_lastPos;
     m_lastPos = e->pos();
-    if (!(e->buttons() & Qt::LeftButton)) {
+    if (!(e->buttons() & Qt::LeftButton) || !mouseEnabled()) {
         return;
     }
     if (m_orosMode) {
@@ -217,6 +274,9 @@ void Axon3DWidget::mouseMoveEvent(QMouseEvent* e)
 
 void Axon3DWidget::wheelEvent(QWheelEvent* e)
 {
+    if (!mouseEnabled()) {
+        return;
+    }
     const double steps = e->angleDelta().y() / 120.0;
     m_zoom = std::max(0.05, m_zoom * std::pow(1.1, steps));
     setZoom(m_zoom);

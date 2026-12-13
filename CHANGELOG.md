@@ -1,26 +1,25 @@
 # Changelog
 
-## Unreleased
-
-### Removed
-
-- Legacy QwtPlot3D C++/Qt tree (`src/`, `include/`, old `examples/`, `3rdparty/gl2ps`, qmake/`HYPlotGraph` project files)
-- Attribution retained in `docs/COPYING.QwtPlot3D` and `NOTICE`
-
-## 0.1.0 — 2026-12-13
+## 0.2.0 — 2026-12-13
 
 ### Added
 
-- Workspace crates: `axon3d-core`, `axon3d-render` (glow), `axon3d-ffi` (`axon3d` cdylib)
-- C ABI: grid load, view/OROS, resize, map_world_to_widget, overlays, axis titles, gl_init/paint
-- Qt host: `bindings/qt/Axon3DWidget` + `examples/qt_surface`
-- OROS face-wall projection (open source)
-- Mesh stride downsampling for large grids
-- Color legend (screen-space bar), axis box, PNG via Qt grab
-- Docs: capability matrix, ABI, performance notes
-- GitHub Actions CI (`cargo test` on Windows)
+- Public surface API: colormap stops, plot/floor/coord styles, axis log/majors/labels
+- Legend visibility/majors/layout, grid sides, mouse enable policy
+- `axon3d_load_xyz_grid_f64`, `axon3d_mesh_needs_rebuild`, viewport shift
+- Docs: INTEGRATING.md, expanded capability matrix, consumers/hy-waterfall.md (non-normative)
+- examples/c_min sketch; qt_surface style/log/legend controls
+- Packaging: `build_ffi.ps1` aliases `axon3d.lib` for MSVC
+
+### Removed
+
+- Legacy QwtPlot3D C++ tree from the repository (attribution retained)
 
 ### Notes
 
-- Inspired by QwtPlot3D (attribution only; no upstream sources in tree after cleanup branch)
-- HYCode integration deferred (feature-flag dual track later)
+- ABI is still 0.x (may break). No `hy_` symbols in the public API.
+- HY dual-track host lives in HYCode (`axon3dhost/`) behind `HY_USE_AXON3D` (default off).
+
+## 0.1.0 — 2026-12-13
+
+- Initial engine: core/render/ffi, OROS, overlays, Qt host, CI

@@ -4,11 +4,11 @@ version = 4
 
 [[package]]
 name = "axon3d-core"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "axon3d-ffi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axon3d-core",
  "axon3d-render",
@@ -16,7 +16,7 @@ dependencies = [
 
 [[package]]
 name = "axon3d-render"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "axon3d-core",
  "glow",

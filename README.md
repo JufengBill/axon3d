@@ -1,68 +1,57 @@
 # Axon3D
 
-Rust 3D surface/plot engine with a stable C ABI for Qt / C++ hosts.
-API concepts inspired by [QwtPlot3D](https://qwtplot3d.sourceforge.net/); public identity is **Axon3D** only.
+Open-source **3D surface/plot engine** in Rust with a stable **C ABI** for Qt,
+C++, and other hosts. Inspired by [QwtPlot3D](https://qwtplot3d.sourceforge.net/);
+product identity is **Axon3D** only.
 
-**Repo:** https://github.com/JufengBill/axon3d
+**Repo:** https://github.com/JufengBill/axon3d  
+**Version:** 0.2.0
 
-## Features (v0.1)
+## Who is this for?
 
-- Grid surfaces → VBO mesh (no display lists)
-- Euler orbit + **OROS** face-wall projection
-- Linear colormap, axis box, screen-space color legend
-- Overlay polylines + `map_world_to_widget`
-- Mesh stride downsampling for large grids
-- Qt `QOpenGLWidget` host + `examples/qt_surface`
+- Third-party Qt/C++ apps that need grid surfaces, axes, colormaps, overlays
+- Internal products (e.g. HY waterfall) that consume the **same public ABI**
 
-## How to test
+No HYCode dependency for building or using the library.
 
-### 1) Rust unit tests (no Qt)
+## Quick start
 
 ```powershell
-$env:Path = "$env:USERPROFILE\.cargo\bin;" + $env:Path
+# Tests
 cargo test --workspace
-```
 
-### 2) Build the native library
-
-```powershell
+# Native library (Windows)
 .\scripts\build_ffi.ps1
-# → target\release\axon3d.dll
-```
+# → target\release\axon3d.dll (+ axon3d.lib for MSVC)
 
-### 3) Qt visual demo
-
-```powershell
+# Qt demo
 cd examples\qt_surface
 qmake qt_surface.pro
-# then nmake / jom / mingw32-make
+nmake release
 ```
 
-Put `target\release\axon3d.dll` next to the exe (or on `PATH`).
+Docs: [INTEGRATING.md](docs/INTEGRATING.md) · [ABI.md](docs/ABI.md) · [capability-matrix.md](docs/capability-matrix.md)
 
-**Demo checks**
+## Features (v0.2)
 
-| Action | Expect |
-|---|---|
-| Window opens | Colored sinc surface + axis box + color bar |
-| Left-drag | Rotates (or OROS skew when checkbox on) |
-| Wheel | Zoom |
-| Toggle stride | Mesh density changes; drag stays smooth |
-| Add mid cursor | Yellow overlay polyline on surface |
-| Save PNG | Writes `axon3d_qt_surface.png` |
+- Grid / XYZ-sample surfaces → VBO (no display lists)
+- Plot styles, floor/coord styles, colormap stops
+- Linear/log axis flags, legend layouts, grid sides
+- Euler + **OROS** projection, overlays, `map_world_to_widget`
+- Mesh stride + rebuild dirty flag
+- Mouse enable/disable for host-driven UIs
+- Official Qt `QOpenGLWidget` host
 
 ## Layout
 
 ```
 crates/axon3d-core|render|ffi
 bindings/cpp/axon3d.h
-bindings/qt/Axon3DWidget.*
-examples/qt_surface/
+bindings/qt/
+examples/qt_surface/  examples/c_min/
 docs/
-scripts/build_ffi.ps1
 ```
 
 ## License
 
-- New Axon3D code: MIT OR Apache-2.0
-- QwtPlot3D attribution: `docs/COPYING.QwtPlot3D` + `NOTICE`
+MIT OR Apache-2.0 for Axon3D code; see `NOTICE` and `docs/COPYING.QwtPlot3D`.

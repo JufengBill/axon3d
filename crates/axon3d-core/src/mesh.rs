@@ -24,6 +24,15 @@ impl ColoredMesh {
 
 /// Build colored mesh from grid + colormap.
 pub fn mesh_from_grid_colored(grid: &GridData, cmap: &LinearColormap) -> ColoredMesh {
+    mesh_from_grid_colored_ex(grid, cmap, false)
+}
+
+/// Build colored mesh; when `log_z` is set, colormap uses log of positive Z.
+pub fn mesh_from_grid_colored_ex(
+    grid: &GridData,
+    cmap: &LinearColormap,
+    log_z: bool,
+) -> ColoredMesh {
     let cols = grid.cols as usize;
     let rows = grid.rows as usize;
     if cols < 2 || rows < 2 {
@@ -31,8 +40,23 @@ pub fn mesh_from_grid_colored(grid: &GridData, cmap: &LinearColormap) -> Colored
     }
 
     let hull = grid.hull();
-    let zmin = hull.min.z;
-    let zmax = hull.max.z;
+    let (zmin, zmax) = if log_z {
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        for v in &grid.z {
+            if *v > 0.0 {
+                lo = lo.min(*v);
+                hi = hi.max(*v);
+            }
+        }
+        if !lo.is_finite() {
+            (hull.min.z, hull.max.z)
+        } else {
+            (lo.ln(), hi.ln())
+        }
+    } else {
+        (hull.min.z, hull.max.z)
+    };
 
     let mut positions = Vec::with_capacity(cols * rows);
     let mut colors = Vec::with_capacity(cols * rows);
@@ -40,7 +64,8 @@ pub fn mesh_from_grid_colored(grid: &GridData, cmap: &LinearColormap) -> Colored
         for c in 0..cols {
             let p = Triple::new(grid.x_at(c as u32), grid.y_at(r as u32), grid.z_at(c as u32, r as u32));
             positions.push(p);
-            colors.push(cmap.map(p.z, zmin, zmax));
+            let cv = if log_z && p.z > 0.0 { p.z.ln() } else { p.z };
+            colors.push(cmap.map(cv, zmin, zmax));
         }
     }
 

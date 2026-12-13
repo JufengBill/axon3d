@@ -1,44 +1,36 @@
-# Axon3D capability matrix
+# Axon3D public capability matrix (v0.2)
 
-Priority: **P0** = v0.1 / waterfall-min; **P1** = soon after; **P2** = later / non-goal this quarter.
+Legend: **P0** = v0.2; **P1** = next; **P2** = later.  
+`Consumer` marks who also needs it (informational only — ABI stays generic).
 
-| Area | Capability | Priority | Status | Notes |
+| Area | Capability | Pri | Status | Consumer |
 |---|---|---|---|---|
-| Data | Grid Z matrix `load_grid_f64` | P0 | done | |
-| Data | Triple grid / mesh cells | P1 | — | |
-| Data | Parametric / function sampling | P2 | — | |
-| View | Rotation / shift / scale / zoom | P0 | done | |
-| View | Ortho / perspective | P0 | done | |
-| View | OROS face-wall + skew/open/height | P0 | done | Open-sourced |
-| View | Viewport shift | P0 | done | In `ViewParams` |
-| Project | `map_world_to_widget` | P0 | done | |
-| Mesh | Triangle mesh from grid | P0 | done | |
-| Mesh | Vertex normals | P0 | done | |
-| Mesh | Vertex colormap (linear) | P0 | done | |
-| Render | VBO/IBO OpenGL (glow) | P0 | done | Host GL context |
-| Render | `axon3d_paint` | P0 | done | |
-| Render | Lighting | P1 | partial | Simple diffuse in shader |
-| Axes | Coordinate box | P0 | done | Wire box |
-| Axes | Linear tick labels | P1 | — | Titles via Qt |
-| Axes | Log scale | P1 | — | |
-| Legend | Color bar (OROS left / right) | P0 | done | NDC bar |
-| Titles | Screen-fixed axis titles | P0 | done | Qt `QPainter` |
-| Overlay | Polyline strips | P0 | done | |
-| IO | PNG via Qt grab | P0 | done | `savePng` |
-| IO | Vector (gl2ps) | P2 | — | |
-| Host | Qt `QOpenGLWidget` shell | P0 | done | |
-| Host | Mouse orbit / OROS drag | P0 | done | |
-| Perf | View change without mesh rebuild | P0 | done | |
-| Perf | Large grid downsample | P0 | done | `mesh_stride` |
+| Data | `load_grid_f64` | P0 | done | general, HY |
+| Data | XYZ grid load | P0 | done | general, HY |
+| Data | Mesh stride / downsample | P0 | done | general, HY |
+| Data | Rebuild/dirty query | P0 | done | general, HY |
+| View | Rotation / zoom / scale / shift / ortho | P0 | done | general |
+| View | Viewport shift | P0 | done | general, HY |
+| View | OROS face-wall projection | P0 | done | general, HY |
+| Style | Plot style filled/mesh/wire/points/none | P0 | done | general, HY |
+| Style | Floor style none/data/iso | P0 | done | general, HY |
+| Style | Coordinate style box/frame/none | P0 | done | general, HY |
+| Color | Linear colormap stops API | P0 | done | general, HY |
+| Axes | Majors count | P0 | done | general, HY |
+| Axes | Linear / log scale | P0 | done | general, HY |
+| Axes | Host-supplied tick labels | P0 | done | general, HY |
+| Axes | Screen axis titles | P0 | done | general, HY |
+| Legend | Show / majors / layout | P0 | done | general, HY |
+| Grid | Side flags | P0 | done | general, HY |
+| Overlay | Polylines | P0 | done | general, HY |
+| Pick | `map_world_to_widget` | P0 | done | general, HY |
+| Input | Mouse enable (engine vs host) | P0 | done | general, HY |
+| Host | Qt widget reference | P0 | done | general |
+| Docs | Integrating guide + packaging | P0 | done | general |
+| Pick | Widget → world ray | P1 | — | general, HY |
+| Data | Irregular mesh cells | P1 | — | general |
+| Render | Full lighting model | P1 | — | general |
+| IO | Vector export | P2 | — | |
 | Backend | wgpu | P2 | — | |
-| Plot | VolumePlot / Enrichments | P2 | — | |
 
-## HY waterfall mapping
-
-| HY need | Axon3D |
-|---|---|
-| Surface + colormap | Grid + jet-like colormap + VBO |
-| OROS isometric | `axon3d_set_oros_*` |
-| Screen axis titles | Qt overlay |
-| Tracers | Overlay polylines + map API |
-| Smooth drag | Matrix-only updates + optional stride |
+See also: [consumers/hy-waterfall.md](consumers/hy-waterfall.md) (non-normative).

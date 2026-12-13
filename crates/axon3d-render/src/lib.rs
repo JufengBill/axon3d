@@ -4,8 +4,9 @@
 #![deny(missing_docs)]
 
 use axon3d_core::{
-    ColoredMesh, ColorRgba, LinearColormap, PlotDocument, Triple, axis_box_lines,
-    build_view_projection, legend_color_samples, mesh_from_grid_colored,
+    ColoredMesh, ColorRgba, CoordStyle, LegendLayout, LinearColormap, PlotDocument, PlotStyle,
+    Triple, axis_box_lines, build_view_projection, legend_color_samples,
+    mesh_from_grid_colored_ex,
 };
 use glow::HasContext;
 use std::sync::Arc;
@@ -91,7 +92,11 @@ impl GlRenderer {
         let mut rebuilt = false;
         if self.cached_mesh.is_none() {
             if let Some(grid) = doc.effective_grid() {
-                self.cached_mesh = Some(mesh_from_grid_colored(&grid, &LinearColormap::default()));
+                self.cached_mesh = Some(mesh_from_grid_colored_ex(
+                    &grid,
+                    &doc.colormap,
+                    doc.axis_z.log_scale,
+                ));
             } else {
                 self.cached_mesh = Some(ColoredMesh::default());
             }
@@ -187,15 +192,69 @@ impl GlRenderer {
             gl.uniform_matrix_4_f32_slice(Some(&loc), false, &mvp);
         }
 
-        // Surface
-        if self.index_count > 0 {
+        // Surface by plot style
+        if self.index_count > 0 && doc.plot_style != PlotStyle::None {
             gl.bind_vertex_array(self.vao);
-            gl.draw_elements(glow::TRIANGLES, self.index_count, glow::UNSIGNED_INT, 0);
+            match doc.plot_style {
+                PlotStyle::Filled => {
+                    gl.draw_elements(glow::TRIANGLES, self.index_count, glow::UNSIGNED_INT, 0);
+                }
+                PlotStyle::FilledMesh => {
+                    gl.draw_elements(glow::TRIANGLES, self.index_count, glow::UNSIGNED_INT, 0);
+                    gl.polygon_mode(glow::FRONT_AND_BACK, glow::LINE);
+                    gl.draw_elements(glow::TRIANGLES, self.index_count, glow::UNSIGNED_INT, 0);
+                    gl.polygon_mode(glow::FRONT_AND_BACK, glow::FILL);
+                }
+                PlotStyle::Wireframe => {
+                    gl.polygon_mode(glow::FRONT_AND_BACK, glow::LINE);
+                    gl.draw_elements(glow::TRIANGLES, self.index_count, glow::UNSIGNED_INT, 0);
+                    gl.polygon_mode(glow::FRONT_AND_BACK, glow::FILL);
+                }
+                PlotStyle::Points => {
+                    gl.draw_elements(glow::POINTS, self.index_count, glow::UNSIGNED_INT, 0);
+                }
+                PlotStyle::None => {}
+            }
             gl.bind_vertex_array(None);
         }
 
-        // Axis box + overlays as lines (reuse program with flat color via vertex colors)
-        draw_lines(gl, self.vao, self.line_vbo, program, &mvp, &axis_box_lines(hull), ColorRgba::rgb(0.85, 0.85, 0.85));
+        // Floor projection (simple Z=min plane copy of hull footprint)
+        if doc.floor_style != axon3d_core::FloorStyle::None {
+            let z0 = hull.min.z;
+            let corners = [
+                Triple::new(hull.min.x, hull.min.y, z0),
+                Triple::new(hull.max.x, hull.min.y, z0),
+                Triple::new(hull.max.x, hull.max.y, z0),
+                Triple::new(hull.min.x, hull.max.y, z0),
+            ];
+            let segs = [
+                [corners[0], corners[1]],
+                [corners[1], corners[2]],
+                [corners[2], corners[3]],
+                [corners[3], corners[0]],
+            ];
+            draw_lines(
+                gl,
+                self.vao,
+                self.line_vbo,
+                program,
+                &mvp,
+                &segs,
+                ColorRgba::rgb(0.55, 0.55, 0.6),
+            );
+        }
+
+        if doc.coord_style != CoordStyle::None && doc.grid_sides.0 != 0 {
+            draw_lines(
+                gl,
+                self.vao,
+                self.line_vbo,
+                program,
+                &mvp,
+                &axis_box_lines(hull),
+                ColorRgba::rgb(0.85, 0.85, 0.85),
+            );
+        }
         for ov in &doc.overlays {
             if ov.points.len() < 2 {
                 continue;
@@ -207,8 +266,21 @@ impl GlRenderer {
             draw_lines(gl, self.vao, self.line_vbo, program, &mvp, &segs, ov.color);
         }
 
-        // OROS / standard color legend as screen-space bar (NDC)
-        draw_legend_ndc(gl, self.vao, self.line_vbo, program, &LinearColormap::default(), doc.oros.face_wall);
+        if doc.legend.visible {
+            let left = match doc.legend.layout {
+                LegendLayout::LeftBar => true,
+                LegendLayout::RightBar => false,
+                LegendLayout::Auto => doc.oros.face_wall,
+            };
+            draw_legend_ndc(
+                gl,
+                self.vao,
+                self.line_vbo,
+                program,
+                &doc.colormap,
+                left,
+            );
+        }
 
         gl.use_program(None);
     }
@@ -384,7 +456,7 @@ void main() {
 /// CPU-only mesh helper (no GL) for tests / offline.
 pub fn build_surface_mesh(doc: &PlotDocument) -> ColoredMesh {
     match doc.effective_grid() {
-        Some(g) => mesh_from_grid_colored(&g, &LinearColormap::default()),
+        Some(g) => mesh_from_grid_colored_ex(&g, &doc.colormap, doc.axis_z.log_scale),
         None => ColoredMesh::default(),
     }
 }

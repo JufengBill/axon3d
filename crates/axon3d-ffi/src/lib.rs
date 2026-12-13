@@ -1,7 +1,8 @@
-//! C ABI for Axon3D (Qt / C++ hosts).
+//! C ABI for Axon3D (Qt / C++ / other hosts). Generic names only.
 
 use axon3d_core::{
-    GridData, OverlayPolyline, PlotDocument, Triple, ColorRgba, map_world_to_widget,
+    AxisId, ColorRgba, CoordStyle, FloorStyle, GridData, GridSides, LegendLayout, LinearColormap,
+    OverlayPolyline, PlotDocument, PlotStyle, Triple, map_world_to_widget,
 };
 use axon3d_render::{GetProcAddress, GlRenderer};
 use std::ffi::{CStr, c_char, c_double, c_float, c_int, c_void};
@@ -11,7 +12,11 @@ use std::sync::Arc;
 pub struct Axon3DHandle {
     doc: PlotDocument,
     renderer: GlRenderer,
-    mesh_dirty: bool,
+}
+
+fn bump(h: &mut Axon3DHandle) {
+    h.doc.mark_mesh_dirty();
+    h.renderer.bump_mesh();
 }
 
 /// Create an empty plot.
@@ -20,7 +25,6 @@ pub extern "C" fn axon3d_create() -> *mut Axon3DHandle {
     Box::into_raw(Box::new(Axon3DHandle {
         doc: PlotDocument::new(),
         renderer: GlRenderer::new(),
-        mesh_dirty: true,
     }))
 }
 
@@ -59,11 +63,66 @@ pub unsafe extern "C" fn axon3d_load_grid_f64(
         return 2;
     };
     (*h).doc.set_grid(grid);
-    (*h).mesh_dirty = true;
+    (*h).renderer.bump_mesh();
     0
 }
 
-/// Set mesh downsample stride (>=1).
+/// Load non-uniform X/Y samples + Z. 0 = ok.
+///
+/// # Safety
+/// `x` cols, `y` rows, `z` cols*rows.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_load_xyz_grid_f64(
+    h: *mut Axon3DHandle,
+    x: *const c_double,
+    y: *const c_double,
+    z: *const c_double,
+    cols: u32,
+    rows: u32,
+) -> c_int {
+    if h.is_null() || x.is_null() || y.is_null() || z.is_null() || cols == 0 || rows == 0 {
+        return 1;
+    }
+    let xs = std::slice::from_raw_parts(x, cols as usize).to_vec();
+    let ys = std::slice::from_raw_parts(y, rows as usize).to_vec();
+    let zs = std::slice::from_raw_parts(z, (cols as usize) * (rows as usize)).to_vec();
+    let Some(grid) = GridData::from_xyz_samples(xs, ys, zs, cols, rows) else {
+        return 2;
+    };
+    (*h).doc.set_grid(grid);
+    (*h).renderer.bump_mesh();
+    0
+}
+
+/// Set colormap stops (RGBA interleaved floats 0..1). 0 = ok.
+///
+/// # Safety
+/// `rgba` length >= count*4; count >= 2.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_colormap_rgba(
+    h: *mut Axon3DHandle,
+    rgba: *const c_float,
+    count: u32,
+) -> c_int {
+    if h.is_null() || rgba.is_null() || count < 2 {
+        return 1;
+    }
+    let slice = std::slice::from_raw_parts(rgba, (count as usize) * 4);
+    let mut stops = Vec::with_capacity(count as usize);
+    for i in 0..count as usize {
+        stops.push(ColorRgba {
+            r: slice[i * 4],
+            g: slice[i * 4 + 1],
+            b: slice[i * 4 + 2],
+            a: slice[i * 4 + 3],
+        });
+    }
+    (*h).doc.colormap = LinearColormap { stops };
+    bump(&mut *h);
+    0
+}
+
+/// Mesh stride.
 ///
 /// # Safety
 /// Valid handle or null.
@@ -73,7 +132,197 @@ pub unsafe extern "C" fn axon3d_set_mesh_stride(h: *mut Axon3DHandle, stride: u3
         return;
     }
     (*h).doc.mesh_stride = stride.max(1);
-    (*h).mesh_dirty = true;
+    bump(&mut *h);
+}
+
+/// 1 if mesh needs rebuild/upload.
+///
+/// # Safety
+/// Valid handle or null → 0.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_mesh_needs_rebuild(h: *const Axon3DHandle) -> c_int {
+    if h.is_null() {
+        return 0;
+    }
+    if (*h).doc.mesh_dirty {
+        1
+    } else {
+        0
+    }
+}
+
+/// Plot style enum.
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_plot_style(h: *mut Axon3DHandle, style: c_int) {
+    if h.is_null() {
+        return;
+    }
+    (*h).doc.plot_style = PlotStyle::from_i32(style);
+}
+
+/// Floor style.
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_floor_style(h: *mut Axon3DHandle, style: c_int) {
+    if h.is_null() {
+        return;
+    }
+    (*h).doc.floor_style = FloorStyle::from_i32(style);
+}
+
+/// Coordinate style.
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_coord_style(h: *mut Axon3DHandle, style: c_int) {
+    if h.is_null() {
+        return;
+    }
+    (*h).doc.coord_style = CoordStyle::from_i32(style);
+}
+
+/// Axis log flag (axis: 0=X,1=Y,2=Z).
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_axis_log(h: *mut Axon3DHandle, axis: c_int, is_log: c_int) {
+    if h.is_null() {
+        return;
+    }
+    if let Some(id) = AxisId::from_i32(axis) {
+        (*h).doc.axis_mut(id).log_scale = is_log != 0;
+        if id == AxisId::Z {
+            bump(&mut *h);
+        }
+    }
+}
+
+/// Axis majors.
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_axis_majors(h: *mut Axon3DHandle, axis: c_int, majors: u32) {
+    if h.is_null() {
+        return;
+    }
+    if let Some(id) = AxisId::from_i32(axis) {
+        (*h).doc.axis_mut(id).majors = majors.max(2);
+    }
+}
+
+/// Replace axis tick labels (UTF-8, consecutive NUL-terminated strings). count labels.
+///
+/// # Safety
+/// `labels` is array of count C strings (or null to clear).
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_axis_tick_labels(
+    h: *mut Axon3DHandle,
+    axis: c_int,
+    labels: *const *const c_char,
+    count: u32,
+) {
+    if h.is_null() {
+        return;
+    }
+    let Some(id) = AxisId::from_i32(axis) else {
+        return;
+    };
+    let mut out = Vec::new();
+    if !labels.is_null() && count > 0 {
+        let arr = std::slice::from_raw_parts(labels, count as usize);
+        for &p in arr {
+            if p.is_null() {
+                out.push(String::new());
+            } else {
+                out.push(CStr::from_ptr(p).to_string_lossy().into_owned());
+            }
+        }
+    }
+    (*h).doc.axis_mut(id).tick_labels = out;
+}
+
+/// Legend visible.
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_legend_visible(h: *mut Axon3DHandle, visible: c_int) {
+    if h.is_null() {
+        return;
+    }
+    (*h).doc.legend.visible = visible != 0;
+}
+
+/// Legend majors.
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_legend_majors(h: *mut Axon3DHandle, majors: u32) {
+    if h.is_null() {
+        return;
+    }
+    (*h).doc.legend.majors = majors.max(2);
+}
+
+/// Legend layout enum.
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_legend_layout(h: *mut Axon3DHandle, layout: c_int) {
+    if h.is_null() {
+        return;
+    }
+    (*h).doc.legend.layout = LegendLayout::from_i32(layout);
+}
+
+/// Grid side bitflags.
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_grid_sides(h: *mut Axon3DHandle, sides: u32) {
+    if h.is_null() {
+        return;
+    }
+    (*h).doc.grid_sides = GridSides(sides);
+}
+
+/// Engine mouse handling (1=on). Hosts that drive view should pass 0.
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_mouse_enabled(h: *mut Axon3DHandle, enabled: c_int) {
+    if h.is_null() {
+        return;
+    }
+    (*h).doc.mouse_enabled = enabled != 0;
+}
+
+/// Query mouse enabled.
+///
+/// # Safety
+/// Valid handle or null → 0.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_mouse_enabled(h: *const Axon3DHandle) -> c_int {
+    if h.is_null() {
+        return 0;
+    }
+    if (*h).doc.mouse_enabled {
+        1
+    } else {
+        0
+    }
 }
 
 /// Set Euler rotation (degrees).
@@ -146,6 +395,23 @@ pub unsafe extern "C" fn axon3d_set_shift(
     v.x_shift = x;
     v.y_shift = y;
     v.z_shift = z;
+}
+
+/// Viewport shift [-1..1].
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_viewport_shift(
+    h: *mut Axon3DHandle,
+    x: c_double,
+    y: c_double,
+) {
+    if h.is_null() {
+        return;
+    }
+    (*h).doc.view.x_vp_shift = x;
+    (*h).doc.view.y_vp_shift = y;
 }
 
 /// Orthographic (1) or perspective (0).
@@ -289,7 +555,7 @@ pub unsafe extern "C" fn axon3d_clear_overlays(h: *mut Axon3DHandle) {
     (*h).doc.overlays.clear();
 }
 
-/// Append polyline overlay. `xyz` is x,y,z interleaved. 0 = ok.
+/// Append polyline overlay.
 ///
 /// # Safety
 /// xyz length >= count*3.
@@ -320,7 +586,7 @@ pub unsafe extern "C" fn axon3d_add_overlay_polyline(
     0
 }
 
-/// Set screen axis titles (UTF-8). Host may also draw via Qt.
+/// Set screen axis titles (UTF-8).
 ///
 /// # Safety
 /// C strings or null.
@@ -348,10 +614,10 @@ pub unsafe extern "C" fn axon3d_set_axis_titles(
 
 type HostGetProc = Option<unsafe extern "C" fn(*const c_char) -> *const c_void>;
 
-/// Initialize GL resources with host getProcAddress. 0 = ok.
+/// Initialize GL resources.
 ///
 /// # Safety
-/// GL context current; `get_proc` resolves GL entry points.
+/// GL context current.
 #[no_mangle]
 pub unsafe extern "C" fn axon3d_gl_init(
     h: *mut Axon3DHandle,
@@ -371,7 +637,7 @@ pub unsafe extern "C" fn axon3d_gl_init(
     }
 }
 
-/// Paint into the current GL context. 0 = ok.
+/// Paint into the current GL context.
 ///
 /// # Safety
 /// Same context as `axon3d_gl_init` must be current.
@@ -383,11 +649,11 @@ pub unsafe extern "C" fn axon3d_paint(h: *mut Axon3DHandle) -> c_int {
     if !(*h).renderer.is_ready() {
         return 2;
     }
-    if (*h).mesh_dirty {
+    if (*h).doc.mesh_dirty {
         (*h).renderer.bump_mesh();
-        (*h).mesh_dirty = false;
     }
     (*h).renderer.paint(&(*h).doc);
+    (*h).doc.clear_mesh_dirty();
     0
 }
 
@@ -396,23 +662,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn create_load_map_destroy() {
+    fn styles_and_colormap_api() {
         unsafe {
             let h = axon3d_create();
             let z = [0.0_f64, 1.0, 2.0, 3.0];
             assert_eq!(
-                axon3d_load_grid_f64(h, z.as_ptr(), 2, 2, 0.0, 10.0, 0.0, 20.0),
+                axon3d_load_grid_f64(h, z.as_ptr(), 2, 2, 0.0, 1.0, 0.0, 1.0),
                 0
             );
-            axon3d_resize(h, 200, 100, 1.0);
-            axon3d_set_rotation(h, 20.0, 0.0, 30.0);
-            let mut px = 0.0;
-            let mut py = 0.0;
-            assert_eq!(
-                axon3d_map_world_to_widget(h, 5.0, 10.0, 1.5, &mut px, &mut py),
-                0
-            );
-            assert!(px.is_finite() && py.is_finite());
+            let cmap = [0.0f32, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0];
+            assert_eq!(axon3d_set_colormap_rgba(h, cmap.as_ptr(), 2), 0);
+            axon3d_set_plot_style(h, 3);
+            axon3d_set_axis_log(h, 2, 1);
+            assert_eq!(axon3d_mesh_needs_rebuild(h), 1);
+            axon3d_set_mouse_enabled(h, 0);
+            assert_eq!(axon3d_mouse_enabled(h), 0);
             axon3d_destroy(h);
         }
     }

@@ -2,14 +2,21 @@
 
 #![deny(missing_docs)]
 
+mod axis;
 mod colormap;
 mod mat4;
 mod mesh;
+mod style;
 mod view;
 
+pub use axis::{AxisId, AxisParams, format_tick, major_ticks};
 pub use colormap::{ColorRgba, LinearColormap};
 pub use mat4::Mat4;
-pub use mesh::{ColoredMesh, axis_box_lines, legend_color_samples, mesh_from_grid_colored};
+pub use mesh::{
+    ColoredMesh, axis_box_lines, legend_color_samples, mesh_from_grid_colored,
+    mesh_from_grid_colored_ex,
+};
+pub use style::{CoordStyle, FloorStyle, GridSides, LegendLayout, PlotStyle};
 pub use view::{OrosView, ViewParams, Viewport, build_view_projection, map_world_to_widget};
 
 /// A 3D point in data / world space.
@@ -122,6 +129,10 @@ pub struct GridData {
     pub ymax: f64,
     /// Row-major Z values, length `cols * rows`.
     pub z: Vec<f64>,
+    /// Optional non-uniform X samples (length `cols`).
+    pub x_samples: Option<Vec<f64>>,
+    /// Optional non-uniform Y samples (length `rows`).
+    pub y_samples: Option<Vec<f64>>,
 }
 
 impl GridData {
@@ -149,11 +160,50 @@ impl GridData {
             ymin,
             ymax,
             z,
+            x_samples: None,
+            y_samples: None,
+        })
+    }
+
+    /// Build from explicit X (cols) / Y (rows) sample vectors + Z matrix.
+    pub fn from_xyz_samples(
+        x: Vec<f64>,
+        y: Vec<f64>,
+        z: Vec<f64>,
+        cols: u32,
+        rows: u32,
+    ) -> Option<Self> {
+        if cols == 0 || rows == 0 {
+            return None;
+        }
+        if x.len() != cols as usize || y.len() != rows as usize {
+            return None;
+        }
+        if z.len() != (cols as usize) * (rows as usize) {
+            return None;
+        }
+        let xmin = x.iter().cloned().fold(f64::INFINITY, f64::min);
+        let xmax = x.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        let ymin = y.iter().cloned().fold(f64::INFINITY, f64::min);
+        let ymax = y.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+        Some(Self {
+            cols,
+            rows,
+            xmin,
+            xmax,
+            ymin,
+            ymax,
+            z,
+            x_samples: Some(x),
+            y_samples: Some(y),
         })
     }
 
     /// Sample spacing helpers.
     pub fn x_at(&self, c: u32) -> f64 {
+        if let Some(ref xs) = self.x_samples {
+            return xs[c as usize];
+        }
         if self.cols <= 1 {
             self.xmin
         } else {
@@ -163,6 +213,9 @@ impl GridData {
 
     /// Y coordinate at row.
     pub fn y_at(&self, r: u32) -> f64 {
+        if let Some(ref ys) = self.y_samples {
+            return ys[r as usize];
+        }
         if self.rows <= 1 {
             self.ymin
         } else {
@@ -202,6 +255,16 @@ impl GridData {
                 z.push(self.z_at(sc, sr));
             }
         }
+        let x_samples = self.x_samples.as_ref().map(|xs| {
+            (0..cols)
+                .map(|c| xs[(c * stride).min(self.cols - 1) as usize])
+                .collect()
+        });
+        let y_samples = self.y_samples.as_ref().map(|ys| {
+            (0..rows)
+                .map(|r| ys[(r * stride).min(self.rows - 1) as usize])
+                .collect()
+        });
         Self {
             cols,
             rows,
@@ -210,6 +273,8 @@ impl GridData {
             ymin: self.ymin,
             ymax: self.ymax,
             z,
+            x_samples,
+            y_samples,
         }
     }
 }
@@ -235,8 +300,29 @@ impl Default for OverlayPolyline {
     }
 }
 
+/// Legend display settings.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LegendParams {
+    /// Visible.
+    pub visible: bool,
+    /// Major divisions hint.
+    pub majors: u32,
+    /// Placement.
+    pub layout: LegendLayout,
+}
+
+impl Default for LegendParams {
+    fn default() -> Self {
+        Self {
+            visible: true,
+            majors: 5,
+            layout: LegendLayout::Auto,
+        }
+    }
+}
+
 /// Plot document held by the engine (data + view + overlays).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct PlotDocument {
     /// Optional grid surface.
     pub grid: Option<GridData>,
@@ -256,20 +342,86 @@ pub struct PlotDocument {
     pub axis_title_bottom: String,
     /// Right title.
     pub axis_title_right: String,
+    /// Active colormap.
+    pub colormap: LinearColormap,
+    /// Surface style.
+    pub plot_style: PlotStyle,
+    /// Floor style.
+    pub floor_style: FloorStyle,
+    /// Coordinate frame style.
+    pub coord_style: CoordStyle,
+    /// X axis.
+    pub axis_x: AxisParams,
+    /// Y axis.
+    pub axis_y: AxisParams,
+    /// Z axis.
+    pub axis_z: AxisParams,
+    /// Legend.
+    pub legend: LegendParams,
+    /// Grid side bitflags.
+    pub grid_sides: GridSides,
+    /// When false, engine ignores built-in mouse (host drives view).
+    pub mouse_enabled: bool,
+    /// Mesh must be rebuilt / re-uploaded.
+    pub mesh_dirty: bool,
+}
+
+impl Default for PlotDocument {
+    fn default() -> Self {
+        Self {
+            grid: None,
+            view: ViewParams::default(),
+            oros: OrosView::default(),
+            viewport: Viewport::default(),
+            mesh_stride: 1,
+            overlays: Vec::new(),
+            axis_title_left: String::new(),
+            axis_title_bottom: String::new(),
+            axis_title_right: String::new(),
+            colormap: LinearColormap::default(),
+            plot_style: PlotStyle::default(),
+            floor_style: FloorStyle::default(),
+            coord_style: CoordStyle::default(),
+            axis_x: AxisParams::default(),
+            axis_y: AxisParams::default(),
+            axis_z: AxisParams::default(),
+            legend: LegendParams::default(),
+            grid_sides: GridSides::ALL,
+            mouse_enabled: true,
+            mesh_dirty: true,
+        }
+    }
 }
 
 impl PlotDocument {
     /// New empty document.
     pub fn new() -> Self {
-        Self {
-            mesh_stride: 1,
-            ..Self::default()
-        }
+        Self::default()
     }
 
     /// Load / replace grid data.
     pub fn set_grid(&mut self, grid: GridData) {
         self.grid = Some(grid);
+        self.mesh_dirty = true;
+    }
+
+    /// Mark mesh dirty.
+    pub fn mark_mesh_dirty(&mut self) {
+        self.mesh_dirty = true;
+    }
+
+    /// Clear dirty after successful GPU sync.
+    pub fn clear_mesh_dirty(&mut self) {
+        self.mesh_dirty = false;
+    }
+
+    /// Axis by id.
+    pub fn axis_mut(&mut self, id: AxisId) -> &mut AxisParams {
+        match id {
+            AxisId::X => &mut self.axis_x,
+            AxisId::Y => &mut self.axis_y,
+            AxisId::Z => &mut self.axis_z,
+        }
     }
 
     /// Data hull if grid present.

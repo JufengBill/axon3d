@@ -28,6 +28,14 @@ public:
     void setRotation(double x, double y, double z);
     void setZoom(double z);
     void setMeshStride(unsigned stride);
+    void setPlotStyle(int style);
+    void setFloorStyle(int style);
+    void setCoordStyle(int style);
+    void setAxisLog(int axis, bool isLog);
+    void setLegendVisible(bool on);
+    void setMouseEnabled(bool on);
+    bool mouseEnabled() const;
+    bool meshNeedsRebuild() const;
     void setAxisTitles(const QString& left, const QString& bottom, const QString& right);
     void clearOverlays();
     bool addOverlayPolyline(const double* xyz, unsigned count,
