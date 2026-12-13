@@ -1,0 +1,10 @@
+[package]
+name = "plot3d-core"
+description = "Math, data model, and scene graph for plot3d-rs (no GUI)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]

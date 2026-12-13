@@ -1,0 +1,11 @@
+[package]
+name = "plot3d-render"
+description = "GPU rendering backends for plot3d-rs (OpenGL first)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+plot3d-core = { workspace = true }
