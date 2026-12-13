@@ -1,6 +1,6 @@
 //! CPU mesh generation with normals and vertex colors.
 
-use crate::{ColorRgba, GridData, LinearColormap, Triple};
+use crate::{BoxEdges, ColorRgba, GridData, GridSides, Hull, LinearColormap, Triple, major_ticks};
 
 /// Interleaved-friendly colored triangle mesh.
 #[derive(Debug, Clone, Default)]
@@ -116,7 +116,12 @@ fn accumulate_normal(pos: &[Triple], normals: &mut [Triple], ia: u32, ib: u32, i
 }
 
 /// Axis box wire lines (12 edges) in world space.
-pub fn axis_box_lines(hull: crate::Hull) -> Vec<[Triple; 2]> {
+pub fn axis_box_lines(hull: Hull) -> Vec<[Triple; 2]> {
+    axis_box_lines_masked(hull, BoxEdges::ALL)
+}
+
+/// Cuboid edges filtered by `BoxEdges` bit mask (bit i → edge i).
+pub fn axis_box_lines_masked(hull: Hull, mask: BoxEdges) -> Vec<[Triple; 2]> {
     let a = hull.min;
     let b = hull.max;
     let corners = [
@@ -145,8 +150,73 @@ pub fn axis_box_lines(hull: crate::Hull) -> Vec<[Triple; 2]> {
     ];
     edges
         .iter()
-        .map(|&(i, j)| [corners[i], corners[j]])
+        .enumerate()
+        .filter(|(idx, _)| mask.0 & (1u32 << idx) != 0)
+        .map(|(_, &(i, j))| [corners[i], corners[j]])
         .collect()
+}
+
+/// Grid lines on selected box faces (FLOOR / LEFT / BACK / …).
+pub fn face_grid_lines(
+    hull: Hull,
+    sides: GridSides,
+    majors_x: u32,
+    majors_y: u32,
+    majors_z: u32,
+) -> Vec<[Triple; 2]> {
+    let a = hull.min;
+    let b = hull.max;
+    let mut segs = Vec::new();
+
+    if sides.has(GridSides::FLOOR) {
+        for y in major_ticks(a.y, b.y, majors_y, false) {
+            segs.push([Triple::new(a.x, y, a.z), Triple::new(b.x, y, a.z)]);
+        }
+        for x in major_ticks(a.x, b.x, majors_x, false) {
+            segs.push([Triple::new(x, a.y, a.z), Triple::new(x, b.y, a.z)]);
+        }
+    }
+    if sides.has(GridSides::LEFT) {
+        for y in major_ticks(a.y, b.y, majors_y, false) {
+            segs.push([Triple::new(a.x, y, a.z), Triple::new(a.x, y, b.z)]);
+        }
+        for z in major_ticks(a.z, b.z, majors_z, false) {
+            segs.push([Triple::new(a.x, a.y, z), Triple::new(a.x, b.y, z)]);
+        }
+    }
+    if sides.has(GridSides::BACK) {
+        for x in major_ticks(a.x, b.x, majors_x, false) {
+            segs.push([Triple::new(x, b.y, a.z), Triple::new(x, b.y, b.z)]);
+        }
+        for z in major_ticks(a.z, b.z, majors_z, false) {
+            segs.push([Triple::new(a.x, b.y, z), Triple::new(b.x, b.y, z)]);
+        }
+    }
+    if sides.has(GridSides::RIGHT) {
+        for y in major_ticks(a.y, b.y, majors_y, false) {
+            segs.push([Triple::new(b.x, y, a.z), Triple::new(b.x, y, b.z)]);
+        }
+        for z in major_ticks(a.z, b.z, majors_z, false) {
+            segs.push([Triple::new(b.x, a.y, z), Triple::new(b.x, b.y, z)]);
+        }
+    }
+    if sides.has(GridSides::FRONT) {
+        for x in major_ticks(a.x, b.x, majors_x, false) {
+            segs.push([Triple::new(x, a.y, a.z), Triple::new(x, a.y, b.z)]);
+        }
+        for z in major_ticks(a.z, b.z, majors_z, false) {
+            segs.push([Triple::new(a.x, a.y, z), Triple::new(b.x, a.y, z)]);
+        }
+    }
+    if sides.has(GridSides::TOP) {
+        for y in major_ticks(a.y, b.y, majors_y, false) {
+            segs.push([Triple::new(a.x, y, b.z), Triple::new(b.x, y, b.z)]);
+        }
+        for x in major_ticks(a.x, b.x, majors_x, false) {
+            segs.push([Triple::new(x, a.y, b.z), Triple::new(x, b.y, b.z)]);
+        }
+    }
+    segs
 }
 
 /// Color-legend quad strip in NDC-ish vertical bar (CPU helper for legend samples).
@@ -168,5 +238,15 @@ mod tests {
         assert_eq!(m.triangle_count(), 2);
         assert_eq!(m.normals.len(), 4);
         assert_eq!(m.colors.len(), 4);
+    }
+
+    #[test]
+    fn face_grid_has_floor_segments() {
+        let hull = Hull {
+            min: Triple::new(0.0, 0.0, 0.0),
+            max: Triple::new(1.0, 1.0, 1.0),
+        };
+        let segs = face_grid_lines(hull, GridSides::DEFAULT_WALLS, 3, 3, 3);
+        assert!(!segs.is_empty());
     }
 }

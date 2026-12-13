@@ -9,15 +9,18 @@ mod mesh;
 mod style;
 mod view;
 
-pub use axis::{AxisId, AxisParams, format_tick, major_ticks};
+pub use axis::{AxisId, AxisParams, format_tick, linear_autoscale, major_ticks};
 pub use colormap::{ColorRgba, LinearColormap};
 pub use mat4::Mat4;
 pub use mesh::{
-    ColoredMesh, axis_box_lines, legend_color_samples, mesh_from_grid_colored,
-    mesh_from_grid_colored_ex,
+    ColoredMesh, axis_box_lines, axis_box_lines_masked, face_grid_lines, legend_color_samples,
+    mesh_from_grid_colored, mesh_from_grid_colored_ex,
 };
-pub use style::{CoordStyle, FloorStyle, GridSides, LegendLayout, PlotStyle};
-pub use view::{WallView, ViewParams, Viewport, build_view_projection, map_world_to_widget};
+pub use style::{BoxEdges, CoordStyle, FloorStyle, GridSides, LegendLayout, PlotStyle, ViewMode};
+pub use view::{
+    WallView, ViewParams, Viewport, build_view_projection, logical_viewport_size,
+    map_widget_to_ray, map_world_to_widget, view_matrices,
+};
 
 /// A 3D point in data / world space.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -300,6 +303,49 @@ impl Default for OverlayPolyline {
     }
 }
 
+/// Soft wall / frame colors (RGBA 0..1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WallColors {
+    /// Thick left wall body (AxisAttached).
+    pub left: ColorRgba,
+    /// Thick back wall body.
+    pub back: ColorRgba,
+    /// Floor plane tint (when drawn).
+    pub floor: ColorRgba,
+    /// Cuboid wire edges.
+    pub edge: ColorRgba,
+    /// Face grid lines.
+    pub grid: ColorRgba,
+}
+
+impl Default for WallColors {
+    fn default() -> Self {
+        // Match QwtPlot3D OROS thick walls: glColor4d(0.75, 0.78, 0.85, 0.22).
+        Self {
+            left: ColorRgba {
+                r: 0.75,
+                g: 0.78,
+                b: 0.85,
+                a: 0.22,
+            },
+            back: ColorRgba {
+                r: 0.75,
+                g: 0.78,
+                b: 0.85,
+                a: 0.22,
+            },
+            floor: ColorRgba {
+                r: 0.75,
+                g: 0.78,
+                b: 0.85,
+                a: 0.0,
+            },
+            edge: ColorRgba::rgb(0.05, 0.05, 0.05),
+            grid: ColorRgba::rgb(0.35, 0.35, 0.35),
+        }
+    }
+}
+
 /// Legend display settings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LegendParams {
@@ -309,6 +355,8 @@ pub struct LegendParams {
     pub majors: u32,
     /// Placement.
     pub layout: LegendLayout,
+    /// AxisAttached wall thickness as a fraction of hull X span (typical ~0.01).
+    pub wall_thickness: f64,
 }
 
 impl Default for LegendParams {
@@ -317,6 +365,7 @@ impl Default for LegendParams {
             visible: true,
             majors: 5,
             layout: LegendLayout::Auto,
+            wall_thickness: 0.01,
         }
     }
 }
@@ -330,6 +379,10 @@ pub struct PlotDocument {
     pub view: ViewParams,
     /// Face-wall / isometric projection knobs.
     pub wall: WallView,
+    /// Clear color (RGBA 0..1).
+    pub background: ColorRgba,
+    /// Soft walls / edges / grids.
+    pub wall_colors: WallColors,
     /// Widget viewport.
     pub viewport: Viewport,
     /// Mesh resolution stride (>=1). Larger = fewer triangles.
@@ -360,6 +413,8 @@ pub struct PlotDocument {
     pub legend: LegendParams,
     /// Grid side bitflags.
     pub grid_sides: GridSides,
+    /// Which cuboid edges to draw (12 bits).
+    pub box_edges: BoxEdges,
     /// When false, engine ignores built-in mouse (host drives view).
     pub mouse_enabled: bool,
     /// Mesh must be rebuilt / re-uploaded.
@@ -372,6 +427,8 @@ impl Default for PlotDocument {
             grid: None,
             view: ViewParams::default(),
             wall: WallView::default(),
+            background: ColorRgba::rgb(0.0, 0.0, 0.0),
+            wall_colors: WallColors::default(),
             viewport: Viewport::default(),
             mesh_stride: 1,
             overlays: Vec::new(),
@@ -386,7 +443,8 @@ impl Default for PlotDocument {
             axis_y: AxisParams::default(),
             axis_z: AxisParams::default(),
             legend: LegendParams::default(),
-            grid_sides: GridSides::ALL,
+            grid_sides: GridSides::DEFAULT_WALLS,
+            box_edges: BoxEdges::ALL,
             mouse_enabled: true,
             mesh_dirty: true,
         }
@@ -416,6 +474,15 @@ impl PlotDocument {
     }
 
     /// Axis by id.
+    pub fn axis(&self, id: AxisId) -> &AxisParams {
+        match id {
+            AxisId::X => &self.axis_x,
+            AxisId::Y => &self.axis_y,
+            AxisId::Z => &self.axis_z,
+        }
+    }
+
+    /// Axis by id (mutable).
     pub fn axis_mut(&mut self, id: AxisId) -> &mut AxisParams {
         match id {
             AxisId::X => &mut self.axis_x,

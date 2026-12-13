@@ -70,8 +70,9 @@ impl Default for WallView {
     fn default() -> Self {
         Self {
             face_wall: false,
-            depth_skew_deg: 35.0,
-            floor_open: 0.35,
+            // Match HY waterfall isometric defaults (same as Qwt setOrosView after framing).
+            depth_skew_deg: 1.0,
+            floor_open: 0.55,
             wall_height: 1.0,
         }
     }
@@ -118,6 +119,10 @@ pub fn build_view_projection(hull: Hull, view: &ViewParams, wall: &WallView) -> 
     } else {
         Triple::zero()
     };
+    // Match QwtPlot3D::applyDataViewMatrices: radius = |(center - beg)| on the
+    // *unscaled* hull. setScale then stretches the modelview inside a frustum sized
+    // for the raw diagonal (perspective slack ~1.5× at eye), so isometric floor
+    // aspect (e.g. 1.6:1) reads taller/deeper instead of being zoomed back out.
     let radius = if hull.is_valid() {
         let r = hull.radius();
         if r < 1e-12 {
@@ -210,6 +215,15 @@ pub fn build_view_projection(hull: Hull, view: &ViewParams, wall: &WallView) -> 
     }
 }
 
+/// Logical widget size (device pixels ÷ dpi). Matches Qt mouse / QPainter coords.
+pub fn logical_viewport_size(viewport: Viewport) -> (f64, f64) {
+    let dpr = f64::from(viewport.dpi_scale).max(1e-6);
+    (
+        (f64::from(viewport.width) / dpr).max(1.0),
+        (f64::from(viewport.height) / dpr).max(1.0),
+    )
+}
+
 /// Map world point to widget pixels (Qt origin top-left). Returns None if behind camera.
 pub fn map_world_to_widget(
     world: Triple,
@@ -227,13 +241,64 @@ pub fn map_world_to_widget(
     let ndc_x = x / w;
     let ndc_y = y / w;
     let _ndc_z = z / w;
-    let width = viewport.width.max(1) as f64;
-    let height = viewport.height.max(1) as f64;
+    let (width, height) = logical_viewport_size(viewport);
     // NDC [-1,1] → window; GL y up → Qt y down
     let win_x = (ndc_x * 0.5 + 0.5) * width;
     let win_y_gl = (ndc_y * 0.5 + 0.5) * height;
     let win_y = height - 1.0 - win_y_gl;
     Some((win_x, win_y))
+}
+
+/// OpenGL-style view matrices for host pick / gluProject.
+///
+/// `out_model` / `out_proj` are column-major 4×4. Viewport is
+/// `[0, 0, logical_w, logical_h]` so widget (top-left) mouse coords match.
+pub fn view_matrices(
+    hull: Hull,
+    view: &ViewParams,
+    wall: &WallView,
+    viewport: Viewport,
+) -> ([f64; 16], [f64; 16], [i32; 4]) {
+    let vp = build_view_projection(hull, view, wall);
+    let (w, h) = logical_viewport_size(viewport);
+    (
+        vp.modelview.m,
+        vp.projection.m,
+        [0, 0, w.round() as i32, h.round() as i32],
+    )
+}
+
+/// Widget pixel (Qt top-left) → world-space ray (near, far clip).
+pub fn map_widget_to_ray(
+    widget_x: f64,
+    widget_y: f64,
+    hull: Hull,
+    view: &ViewParams,
+    wall: &WallView,
+    viewport: Viewport,
+) -> Option<(Triple, Triple)> {
+    let vp = build_view_projection(hull, view, wall);
+    let mvp = vp.projection * vp.modelview;
+    let inv = mvp.try_inverse()?;
+    let (width, height) = logical_viewport_size(viewport);
+    // Match gluUnProject: winZ 0/1 → NDC z -1/+1; widget Y down → GL Y up.
+    let ndc_x = (widget_x / width) * 2.0 - 1.0;
+    let ndc_y = ((height - 1.0 - widget_y) / height) * 2.0 - 1.0;
+    let near = unproject_ndc(&inv, ndc_x, ndc_y, -1.0)?;
+    let far = unproject_ndc(&inv, ndc_x, ndc_y, 1.0)?;
+    Some((near, far))
+}
+
+fn unproject_ndc(inv_mvp: &Mat4, ndc_x: f64, ndc_y: f64, ndc_z: f64) -> Option<Triple> {
+    // Homogeneous: inv * (ndc_x, ndc_y, ndc_z, 1)
+    let x2 = inv_mvp.m[0] * ndc_x + inv_mvp.m[4] * ndc_y + inv_mvp.m[8] * ndc_z + inv_mvp.m[12];
+    let y2 = inv_mvp.m[1] * ndc_x + inv_mvp.m[5] * ndc_y + inv_mvp.m[9] * ndc_z + inv_mvp.m[13];
+    let z2 = inv_mvp.m[2] * ndc_x + inv_mvp.m[6] * ndc_y + inv_mvp.m[10] * ndc_z + inv_mvp.m[14];
+    let w2 = inv_mvp.m[3] * ndc_x + inv_mvp.m[7] * ndc_y + inv_mvp.m[11] * ndc_z + inv_mvp.m[15];
+    if w2.abs() < 1e-12 {
+        return None;
+    }
+    Some(Triple::new(x2 / w2, y2 / w2, z2 / w2))
 }
 
 #[cfg(test)]
@@ -280,5 +345,50 @@ mod tests {
         let (x, y) = map_world_to_widget(hull.center(), hull, &view, &wall, vp).unwrap();
         assert!(x > 50.0 && x < 150.0, "x={x}");
         assert!(y > 20.0 && y < 80.0, "y={y}");
+    }
+
+    #[test]
+    fn widget_ray_roundtrips_near_center() {
+        let hull = Hull {
+            min: Triple::new(-1.0, -1.0, -1.0),
+            max: Triple::new(1.0, 1.0, 1.0),
+        };
+        let view = ViewParams {
+            x_rot: 0.0,
+            y_rot: 0.0,
+            z_rot: 0.0,
+            ortho: true,
+            ..ViewParams::default()
+        };
+        let wall = WallView {
+            face_wall: false,
+            ..WallView::default()
+        };
+        let vp = Viewport {
+            width: 200,
+            height: 100,
+            dpi_scale: 1.0,
+        };
+        let (cx, cy) = map_world_to_widget(hull.center(), hull, &view, &wall, vp).unwrap();
+        let (near, far) = map_widget_to_ray(cx, cy, hull, &view, &wall, vp).unwrap();
+        let dir = Triple::new(far.x - near.x, far.y - near.y, far.z - near.z);
+        let len = (dir.x * dir.x + dir.y * dir.y + dir.z * dir.z).sqrt();
+        assert!(len > 1e-6);
+        // Center should lie near the ray (ortho eye looks down -Z after rotations).
+        let t = ((hull.center().x - near.x) * dir.x
+            + (hull.center().y - near.y) * dir.y
+            + (hull.center().z - near.z) * dir.z)
+            / (len * len);
+        let closest = Triple::new(near.x + t * dir.x, near.y + t * dir.y, near.z + t * dir.z);
+        let dx = closest.x - hull.center().x;
+        let dy = closest.y - hull.center().y;
+        let dz = closest.z - hull.center().z;
+        assert!(
+            (dx * dx + dy * dy + dz * dz).sqrt() < 0.25,
+            "closest=({} {} {})",
+            closest.x,
+            closest.y,
+            closest.z
+        );
     }
 }

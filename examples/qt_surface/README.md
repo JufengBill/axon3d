@@ -1,6 +1,6 @@
 # qt_surface
 
-Minimal Qt6/Qt5 demo for Axon3D.
+Minimal Qt5/Qt6 demo for the property-driven Axon3D widget.
 
 ## Prerequisites
 
@@ -20,11 +20,22 @@ nmake   # or mingw32-make / jom
 
 Ensure `axon3d.dll` is on `PATH` or beside the exe (`target\release\`).
 
+## Minimal integration
+
+```cpp
+auto* plot = new Axon3DWidget;
+plot->setViewMode(Axon3DWidget::FaceWall);
+plot->setLegendVisible(true);
+plot->setCoordStyle(Axon3DWidget::Box);
+plot->loadGrid(z, cols, rows, xmin, xmax, ymin, ymax);
+```
+
 ## Controls
 
-- Plot style / face-wall / log-Z colormap / legend
-- Left-drag: rotate (or face-wall skew/open when checked)
+- `viewMode` / `coordStyle` / `plotStyle`
+- Legend, ortho, background, log-Z
+- Left-drag: rotate (or face-wall skew/open)
 - Wheel: zoom
 - Buttons: stride, overlay polyline, save PNG
 
-See `docs/INTEGRATING.md` for third-party integration.
+See `docs/INTEGRATING.md`.

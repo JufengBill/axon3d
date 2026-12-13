@@ -1,8 +1,9 @@
 //! C ABI for Axon3D (Qt / C++ / other hosts). Generic names only.
 
 use axon3d_core::{
-    AxisId, ColorRgba, CoordStyle, FloorStyle, GridData, GridSides, LegendLayout, LinearColormap,
-    OverlayPolyline, PlotDocument, PlotStyle, Triple, map_world_to_widget,
+    AxisId, BoxEdges, ColorRgba, CoordStyle, FloorStyle, GridData, GridSides, LegendLayout,
+    LinearColormap, OverlayPolyline, PlotDocument, PlotStyle, Triple, ViewMode, major_ticks,
+    map_widget_to_ray, map_world_to_widget, view_matrices,
 };
 use axon3d_render::{GetProcAddress, GlRenderer};
 use std::ffi::{CStr, c_char, c_double, c_float, c_int, c_void};
@@ -209,6 +210,18 @@ pub unsafe extern "C" fn axon3d_set_plot_style(h: *mut Axon3DHandle, style: c_in
     (*h).doc.plot_style = PlotStyle::from_i32(style);
 }
 
+/// Query plot style.
+///
+/// # Safety
+/// Valid handle or null → 1.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_plot_style(h: *const Axon3DHandle) -> c_int {
+    if h.is_null() {
+        return PlotStyle::Filled as i32;
+    }
+    (*h).doc.plot_style as i32
+}
+
 /// Floor style.
 ///
 /// # Safety
@@ -221,6 +234,18 @@ pub unsafe extern "C" fn axon3d_set_floor_style(h: *mut Axon3DHandle, style: c_i
     (*h).doc.floor_style = FloorStyle::from_i32(style);
 }
 
+/// Query floor style.
+///
+/// # Safety
+/// Valid handle or null → 0.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_floor_style(h: *const Axon3DHandle) -> c_int {
+    if h.is_null() {
+        return FloorStyle::None as i32;
+    }
+    (*h).doc.floor_style as i32
+}
+
 /// Coordinate style.
 ///
 /// # Safety
@@ -231,6 +256,18 @@ pub unsafe extern "C" fn axon3d_set_coord_style(h: *mut Axon3DHandle, style: c_i
         return;
     }
     (*h).doc.coord_style = CoordStyle::from_i32(style);
+}
+
+/// Query coord style.
+///
+/// # Safety
+/// Valid handle or null → 1.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_coord_style(h: *const Axon3DHandle) -> c_int {
+    if h.is_null() {
+        return CoordStyle::Box as i32;
+    }
+    (*h).doc.coord_style as i32
 }
 
 /// Axis log flag (axis: 0=X,1=Y,2=Z).
@@ -250,7 +287,7 @@ pub unsafe extern "C" fn axon3d_set_axis_log(h: *mut Axon3DHandle, axis: c_int, 
     }
 }
 
-/// Axis majors.
+/// Axis majors = requested major *interval* count (Qwt `Axis::setMajors` parity).
 ///
 /// # Safety
 /// Valid handle or null.
@@ -260,8 +297,93 @@ pub unsafe extern "C" fn axon3d_set_axis_majors(h: *mut Axon3DHandle, axis: c_in
         return;
     }
     if let Some(id) = AxisId::from_i32(axis) {
-        (*h).doc.axis_mut(id).majors = majors.max(2);
+        (*h).doc.axis_mut(id).majors = majors.max(1);
     }
+}
+
+/// Query axis majors hint (default 5). Actual tick count may differ after autoscale.
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_axis_majors(h: *const Axon3DHandle, axis: c_int) -> u32 {
+    if h.is_null() {
+        return 5;
+    }
+    AxisId::from_i32(axis)
+        .map(|id| (*h).doc.axis(id).majors.max(1))
+        .unwrap_or(5)
+}
+
+/// Fill Qwt-style major tick values into `out[0..cap)`.
+///
+/// Linear: {1,2,5}×10^n autoscale (same as QwtPlot3D). `majors` is the requested
+/// interval count; returned length is typically `intervals+1` and may differ.
+/// Log: even geometric samples, length = `majors` (clamped ≥2).
+///
+/// Returns the number of values written (0 if `out` is null or `cap` is 0).
+///
+/// # Safety
+/// `out` must be writable for `cap` doubles when non-null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_major_ticks(
+    min: c_double,
+    max: c_double,
+    majors: u32,
+    is_log: c_int,
+    out: *mut c_double,
+    cap: u32,
+) -> u32 {
+    if out.is_null() || cap == 0 {
+        return 0;
+    }
+    let ticks = major_ticks(min, max, majors.max(1), is_log != 0);
+    let n = ticks.len().min(cap as usize);
+    std::ptr::copy_nonoverlapping(ticks.as_ptr(), out, n);
+    n as u32
+}
+
+/// Fill tick values for one axis from the document hull + stored majors/log.
+///
+/// # Safety
+/// Valid handle; `out` writable for `cap` doubles when non-null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_axis_tick_values(
+    h: *const Axon3DHandle,
+    axis: c_int,
+    out: *mut c_double,
+    cap: u32,
+) -> u32 {
+    if h.is_null() || out.is_null() || cap == 0 {
+        return 0;
+    }
+    let Some(id) = AxisId::from_i32(axis) else {
+        return 0;
+    };
+    let Some(hull) = (*h).doc.hull() else {
+        return 0;
+    };
+    let (lo, hi) = match id {
+        AxisId::X => (hull.min.x, hull.max.x),
+        AxisId::Y => (hull.min.y, hull.max.y),
+        AxisId::Z => (hull.min.z, hull.max.z),
+    };
+    let params = (*h).doc.axis(id);
+    axon3d_major_ticks(lo, hi, params.majors, i32::from(params.log_scale), out, cap)
+}
+
+/// Query axis log flag.
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_axis_log(h: *const Axon3DHandle, axis: c_int) -> c_int {
+    if h.is_null() {
+        return 0;
+    }
+    AxisId::from_i32(axis)
+        .map(|id| i32::from((*h).doc.axis(id).log_scale))
+        .unwrap_or(0)
 }
 
 /// Replace axis tick labels (UTF-8, consecutive NUL-terminated strings). count labels.
@@ -307,6 +429,22 @@ pub unsafe extern "C" fn axon3d_set_legend_visible(h: *mut Axon3DHandle, visible
     (*h).doc.legend.visible = visible != 0;
 }
 
+/// Query legend visible.
+///
+/// # Safety
+/// Valid handle or null → 0.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_legend_visible(h: *const Axon3DHandle) -> c_int {
+    if h.is_null() {
+        return 0;
+    }
+    if (*h).doc.legend.visible {
+        1
+    } else {
+        0
+    }
+}
+
 /// Legend majors.
 ///
 /// # Safety
@@ -317,6 +455,18 @@ pub unsafe extern "C" fn axon3d_set_legend_majors(h: *mut Axon3DHandle, majors: 
         return;
     }
     (*h).doc.legend.majors = majors.max(2);
+}
+
+/// Query legend majors.
+///
+/// # Safety
+/// Valid handle or null → 5.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_legend_majors(h: *const Axon3DHandle) -> u32 {
+    if h.is_null() {
+        return 5;
+    }
+    (*h).doc.legend.majors
 }
 
 /// Legend layout enum.
@@ -331,6 +481,42 @@ pub unsafe extern "C" fn axon3d_set_legend_layout(h: *mut Axon3DHandle, layout: 
     (*h).doc.legend.layout = LegendLayout::from_i32(layout);
 }
 
+/// Query legend layout.
+///
+/// # Safety
+/// Valid handle or null → 0.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_legend_layout(h: *const Axon3DHandle) -> c_int {
+    if h.is_null() {
+        return LegendLayout::Auto as i32;
+    }
+    (*h).doc.legend.layout as i32
+}
+
+/// AxisAttached wall thickness as fraction of hull X span (typical 0.01).
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_legend_wall_thickness(h: *mut Axon3DHandle, frac: c_double) {
+    if h.is_null() {
+        return;
+    }
+    (*h).doc.legend.wall_thickness = frac.clamp(0.001, 0.2);
+}
+
+/// Query legend wall thickness fraction.
+///
+/// # Safety
+/// Valid handle or null → 0.01.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_legend_wall_thickness(h: *const Axon3DHandle) -> c_double {
+    if h.is_null() {
+        return 0.01;
+    }
+    (*h).doc.legend.wall_thickness
+}
+
 /// Grid side bitflags.
 ///
 /// # Safety
@@ -341,6 +527,42 @@ pub unsafe extern "C" fn axon3d_set_grid_sides(h: *mut Axon3DHandle, sides: u32)
         return;
     }
     (*h).doc.grid_sides = GridSides(sides);
+}
+
+/// Query grid sides.
+///
+/// # Safety
+/// Valid handle or null → 0.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_grid_sides(h: *const Axon3DHandle) -> u32 {
+    if h.is_null() {
+        return 0;
+    }
+    (*h).doc.grid_sides.0
+}
+
+/// Cuboid edge bitflags (12 bits; see `BoxEdges` / axon3d.h).
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_box_edges(h: *mut Axon3DHandle, edges: u32) {
+    if h.is_null() {
+        return;
+    }
+    (*h).doc.box_edges = BoxEdges(edges & 0x0fff);
+}
+
+/// Query box edges mask.
+///
+/// # Safety
+/// Valid handle or null → all edges.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_box_edges(h: *const Axon3DHandle) -> u32 {
+    if h.is_null() {
+        return BoxEdges::ALL.0;
+    }
+    (*h).doc.box_edges.0
 }
 
 /// Engine mouse handling (1=on). Hosts that drive view should pass 0.
@@ -391,6 +613,32 @@ pub unsafe extern "C" fn axon3d_set_rotation(
     v.z_rot = z;
 }
 
+/// Query rotation degrees.
+///
+/// # Safety
+/// outs may be null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_rotation(
+    h: *const Axon3DHandle,
+    x: *mut c_double,
+    y: *mut c_double,
+    z: *mut c_double,
+) {
+    if h.is_null() {
+        return;
+    }
+    let v = &(*h).doc.view;
+    if !x.is_null() {
+        *x = v.x_rot;
+    }
+    if !y.is_null() {
+        *y = v.y_rot;
+    }
+    if !z.is_null() {
+        *z = v.z_rot;
+    }
+}
+
 /// Set zoom.
 ///
 /// # Safety
@@ -401,6 +649,18 @@ pub unsafe extern "C" fn axon3d_set_zoom(h: *mut Axon3DHandle, zoom: c_double) {
         return;
     }
     (*h).doc.view.zoom = zoom;
+}
+
+/// Query zoom.
+///
+/// # Safety
+/// Valid handle or null → 1.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_zoom(h: *const Axon3DHandle) -> c_double {
+    if h.is_null() {
+        return 1.0;
+    }
+    (*h).doc.view.zoom
 }
 
 /// Set scale.
@@ -472,6 +732,63 @@ pub unsafe extern "C" fn axon3d_set_ortho(h: *mut Axon3DHandle, ortho: c_int) {
     (*h).doc.view.ortho = ortho != 0;
 }
 
+/// Query ortho flag.
+///
+/// # Safety
+/// Valid handle or null → 1.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_ortho(h: *const Axon3DHandle) -> c_int {
+    if h.is_null() {
+        return 1;
+    }
+    if (*h).doc.view.ortho {
+        1
+    } else {
+        0
+    }
+}
+
+/// Query mesh stride.
+///
+/// # Safety
+/// Valid handle or null → 1.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_mesh_stride(h: *const Axon3DHandle) -> u32 {
+    if h.is_null() {
+        return 1;
+    }
+    (*h).doc.mesh_stride.max(1)
+}
+
+/// High-level view mode: 0=free_orbit, 1=face_wall.
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_view_mode(h: *mut Axon3DHandle, mode: c_int) {
+    if h.is_null() {
+        return;
+    }
+    let vm = ViewMode::from_i32(mode);
+    (*h).doc.wall.face_wall = matches!(vm, ViewMode::FaceWall);
+}
+
+/// Query view mode.
+///
+/// # Safety
+/// Valid handle or null → 0.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_view_mode(h: *const Axon3DHandle) -> c_int {
+    if h.is_null() {
+        return 0;
+    }
+    if (*h).doc.wall.face_wall {
+        ViewMode::FaceWall as i32
+    } else {
+        ViewMode::FreeOrbit as i32
+    }
+}
+
 /// Enable or disable face-wall (isometric wall) projection.
 ///
 /// # Safety
@@ -499,9 +816,151 @@ pub unsafe extern "C" fn axon3d_set_wall_view(
         return;
     }
     let o = &mut (*h).doc.wall;
-    o.depth_skew_deg = skew_deg;
-    o.floor_open = floor_open;
-    o.wall_height = wall_height;
+    // Same clamps as QwtPlot3D::setOrosView
+    o.depth_skew_deg = skew_deg.clamp(-80.0, 80.0);
+    o.floor_open = floor_open.clamp(0.05, 2.8);
+    o.wall_height = wall_height.clamp(0.04, 2.8);
+}
+
+/// Query face-wall parameters.
+///
+/// # Safety
+/// outs may be null; valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_wall_view(
+    h: *const Axon3DHandle,
+    skew_deg: *mut c_double,
+    floor_open: *mut c_double,
+    wall_height: *mut c_double,
+) {
+    if h.is_null() {
+        return;
+    }
+    let o = &(*h).doc.wall;
+    if !skew_deg.is_null() {
+        *skew_deg = o.depth_skew_deg;
+    }
+    if !floor_open.is_null() {
+        *floor_open = o.floor_open;
+    }
+    if !wall_height.is_null() {
+        *wall_height = o.wall_height;
+    }
+}
+
+/// Clear / background color (RGBA 0..1).
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_background_rgba(
+    h: *mut Axon3DHandle,
+    r: c_float,
+    g: c_float,
+    b: c_float,
+    a: c_float,
+) {
+    if h.is_null() {
+        return;
+    }
+    (*h).doc.background = ColorRgba { r, g, b, a };
+}
+
+/// Query background color.
+///
+/// # Safety
+/// outs may be null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_background_rgba(
+    h: *const Axon3DHandle,
+    r: *mut c_float,
+    g: *mut c_float,
+    b: *mut c_float,
+    a: *mut c_float,
+) {
+    if h.is_null() {
+        return;
+    }
+    let c = (*h).doc.background;
+    if !r.is_null() {
+        *r = c.r;
+    }
+    if !g.is_null() {
+        *g = c.g;
+    }
+    if !b.is_null() {
+        *b = c.b;
+    }
+    if !a.is_null() {
+        *a = c.a;
+    }
+}
+
+/// Wall / frame color which: 0=left, 1=back, 2=floor, 3=edge, 4=grid.
+///
+/// # Safety
+/// Valid handle or null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_set_wall_color_rgba(
+    h: *mut Axon3DHandle,
+    which: c_int,
+    r: c_float,
+    g: c_float,
+    b: c_float,
+    a: c_float,
+) {
+    if h.is_null() {
+        return;
+    }
+    let c = ColorRgba { r, g, b, a };
+    let w = &mut (*h).doc.wall_colors;
+    match which {
+        0 => w.left = c,
+        1 => w.back = c,
+        2 => w.floor = c,
+        3 => w.edge = c,
+        4 => w.grid = c,
+        _ => {}
+    }
+}
+
+/// Query wall / frame color.
+///
+/// # Safety
+/// outs may be null.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_wall_color_rgba(
+    h: *const Axon3DHandle,
+    which: c_int,
+    r: *mut c_float,
+    g: *mut c_float,
+    b: *mut c_float,
+    a: *mut c_float,
+) {
+    if h.is_null() {
+        return;
+    }
+    let w = &(*h).doc.wall_colors;
+    let c = match which {
+        0 => w.left,
+        1 => w.back,
+        2 => w.floor,
+        3 => w.edge,
+        4 => w.grid,
+        _ => return,
+    };
+    if !r.is_null() {
+        *r = c.r;
+    }
+    if !g.is_null() {
+        *g = c.g;
+    }
+    if !b.is_null() {
+        *b = c.b;
+    }
+    if !a.is_null() {
+        *a = c.a;
+    }
 }
 
 /// Resize viewport.
@@ -550,6 +1009,79 @@ pub unsafe extern "C" fn axon3d_map_world_to_widget(
     };
     *out_px = px;
     *out_py = py;
+    0
+}
+
+/// Widget pixel (Qt top-left) → world ray near/far. 0 = ok.
+///
+/// # Safety
+/// outs non-null; valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_map_widget_to_ray(
+    h: *const Axon3DHandle,
+    widget_x: c_double,
+    widget_y: c_double,
+    out_near_x: *mut c_double,
+    out_near_y: *mut c_double,
+    out_near_z: *mut c_double,
+    out_far_x: *mut c_double,
+    out_far_y: *mut c_double,
+    out_far_z: *mut c_double,
+) -> c_int {
+    if h.is_null()
+        || out_near_x.is_null()
+        || out_near_y.is_null()
+        || out_near_z.is_null()
+        || out_far_x.is_null()
+        || out_far_y.is_null()
+        || out_far_z.is_null()
+    {
+        return 1;
+    }
+    let doc = &(*h).doc;
+    let Some(hull) = doc.hull() else {
+        return 2;
+    };
+    let Some((near, far)) =
+        map_widget_to_ray(widget_x, widget_y, hull, &doc.view, &doc.wall, doc.viewport)
+    else {
+        return 3;
+    };
+    *out_near_x = near.x;
+    *out_near_y = near.y;
+    *out_near_z = near.z;
+    *out_far_x = far.x;
+    *out_far_y = far.y;
+    *out_far_z = far.z;
+    0
+}
+
+/// Column-major modelview + projection + logical viewport `[x,y,w,h]`. 0 = ok.
+///
+/// # Safety
+/// outs non-null (16 + 16 + 4 ints); valid handle.
+#[no_mangle]
+pub unsafe extern "C" fn axon3d_get_view_matrices(
+    h: *const Axon3DHandle,
+    out_model: *mut c_double,
+    out_proj: *mut c_double,
+    out_viewport: *mut c_int,
+) -> c_int {
+    if h.is_null() || out_model.is_null() || out_proj.is_null() || out_viewport.is_null() {
+        return 1;
+    }
+    let doc = &(*h).doc;
+    let Some(hull) = doc.hull() else {
+        return 2;
+    };
+    let (model, proj, vp) = view_matrices(hull, &doc.view, &doc.wall, doc.viewport);
+    for i in 0..16 {
+        *out_model.add(i) = model[i];
+        *out_proj.add(i) = proj[i];
+    }
+    for i in 0..4 {
+        *out_viewport.add(i) = vp[i];
+    }
     0
 }
 
@@ -723,6 +1255,15 @@ mod tests {
             assert_eq!(axon3d_mesh_needs_rebuild(h), 1);
             axon3d_set_mouse_enabled(h, 0);
             assert_eq!(axon3d_mouse_enabled(h), 0);
+            axon3d_set_view_mode(h, 1);
+            assert_eq!(axon3d_get_view_mode(h), 1);
+            axon3d_set_background_rgba(h, 0.1, 0.2, 0.3, 1.0);
+            let mut br = 0.0f32;
+            let mut bg = 0.0f32;
+            let mut bb = 0.0f32;
+            let mut ba = 0.0f32;
+            axon3d_get_background_rgba(h, &mut br, &mut bg, &mut bb, &mut ba);
+            assert!((br - 0.1).abs() < 1e-6);
             let mut cols = 0u32;
             let mut rows = 0u32;
             let mut stride = 0u32;

@@ -43,28 +43,56 @@ int main(int argc, char** argv)
     layout->addWidget(plot, 1);
 
     auto* side = new QVBoxLayout;
-    auto* faceWall = new QCheckBox(QStringLiteral("Face wall"));
-    auto* logZ = new QCheckBox(QStringLiteral("Log Z colormap"));
+    auto* viewMode = new QComboBox;
+    viewMode->addItem(QStringLiteral("Free orbit"), Axon3DWidget::FreeOrbit);
+    viewMode->addItem(QStringLiteral("Face wall"), Axon3DWidget::FaceWall);
+
+    auto* coord = new QComboBox;
+    coord->addItem(QStringLiteral("Box"), Axon3DWidget::Box);
+    coord->addItem(QStringLiteral("Frame"), Axon3DWidget::Frame);
+    coord->addItem(QStringLiteral("None"), Axon3DWidget::CoordNone);
+
+    auto* style = new QComboBox;
+    style->addItem(QStringLiteral("Filled"), Axon3DWidget::Filled);
+    style->addItem(QStringLiteral("Filled+Mesh"), Axon3DWidget::FilledMesh);
+    style->addItem(QStringLiteral("Wireframe"), Axon3DWidget::Wireframe);
+    style->addItem(QStringLiteral("Points"), Axon3DWidget::Points);
+
     auto* legend = new QCheckBox(QStringLiteral("Legend"));
     legend->setChecked(true);
+    auto* legendPlace = new QComboBox;
+    legendPlace->addItem(QStringLiteral("Auto"), Axon3DWidget::LegendAuto);
+    legendPlace->addItem(QStringLiteral("Left (screen)"), Axon3DWidget::LegendLeft);
+    legendPlace->addItem(QStringLiteral("Right (screen)"), Axon3DWidget::LegendRight);
+    legendPlace->addItem(QStringLiteral("Axis wall"), Axon3DWidget::LegendAxisAttached);
+    auto* ortho = new QCheckBox(QStringLiteral("Ortho"));
+    ortho->setChecked(true);
+    auto* darkBg = new QCheckBox(QStringLiteral("Dark background"));
+    darkBg->setChecked(true);
+    auto* logZ = new QCheckBox(QStringLiteral("Log Z colormap"));
     auto* hud = new QCheckBox(QStringLiteral("Perf HUD"));
-    hud->setChecked(true);
-    auto* style = new QComboBox;
-    style->addItem(QStringLiteral("Filled"), 1);
-    style->addItem(QStringLiteral("Filled+Mesh"), 2);
-    style->addItem(QStringLiteral("Wireframe"), 3);
-    style->addItem(QStringLiteral("Points"), 4);
-    style->addItem(QStringLiteral("None"), 0);
+    hud->setChecked(false);
+
     auto* stride = new QPushButton(QStringLiteral("Toggle stride 1/4"));
     auto* overlay = new QPushButton(QStringLiteral("Add mid polyline"));
     auto* save = new QPushButton(QStringLiteral("Save PNG"));
     auto* hint = new QLabel(QStringLiteral(
-        "Public Axon3D demo\nDrag: rotate / face-wall\nWheel: zoom"));
-    side->addWidget(new QLabel(QStringLiteral("Plot style")));
+        "Property-driven demo\n"
+        "Drag: rotate / face-wall\n"
+        "Wheel: zoom"));
+
+    side->addWidget(new QLabel(QStringLiteral("viewMode")));
+    side->addWidget(viewMode);
+    side->addWidget(new QLabel(QStringLiteral("coordStyle")));
+    side->addWidget(coord);
+    side->addWidget(new QLabel(QStringLiteral("plotStyle")));
     side->addWidget(style);
-    side->addWidget(faceWall);
-    side->addWidget(logZ);
     side->addWidget(legend);
+    side->addWidget(new QLabel(QStringLiteral("legendLayout")));
+    side->addWidget(legendPlace);
+    side->addWidget(ortho);
+    side->addWidget(darkBg);
+    side->addWidget(logZ);
     side->addWidget(hud);
     side->addWidget(stride);
     side->addWidget(overlay);
@@ -80,19 +108,38 @@ int main(int argc, char** argv)
     const auto z = makeSinc(n);
     plot->loadGrid(z.data(), n, n, -8.0, 8.0, -8.0, 8.0);
     plot->setAxisTitles(QStringLiteral("Y"), QStringLiteral("X"), QStringLiteral("Z"));
-    plot->setPlotStyle(1);
+    plot->setPlotStyle(Axon3DWidget::Filled);
+    plot->setCoordStyle(Axon3DWidget::Box);
+    plot->setLegendVisible(true);
 
     bool bigStride = false;
-    QObject::connect(faceWall, &QCheckBox::toggled, plot, &Axon3DWidget::setFaceWall);
-    QObject::connect(logZ, &QCheckBox::toggled, plot, [plot](bool on) {
-        plot->setAxisLog(2, on);
-    });
-    QObject::connect(legend, &QCheckBox::toggled, plot, &Axon3DWidget::setLegendVisible);
-    QObject::connect(hud, &QCheckBox::toggled, plot, &Axon3DWidget::setPerfHudVisible);
+    QObject::connect(viewMode, QOverload<int>::of(&QComboBox::currentIndexChanged), plot,
+                     [plot, viewMode](int) {
+                         plot->setViewMode(static_cast<Axon3DWidget::ViewMode>(
+                             viewMode->currentData().toInt()));
+                     });
+    QObject::connect(coord, QOverload<int>::of(&QComboBox::currentIndexChanged), plot,
+                     [plot, coord](int) {
+                         plot->setCoordStyle(coord->currentData().toInt());
+                     });
     QObject::connect(style, QOverload<int>::of(&QComboBox::currentIndexChanged), plot,
                      [plot, style](int) {
                          plot->setPlotStyle(style->currentData().toInt());
                      });
+    QObject::connect(legend, &QCheckBox::toggled, plot, &Axon3DWidget::setLegendVisible);
+    QObject::connect(legendPlace, QOverload<int>::of(&QComboBox::currentIndexChanged), plot,
+                     [plot, legendPlace](int) {
+                         plot->setLegendLayout(legendPlace->currentData().toInt());
+                     });
+    QObject::connect(ortho, &QCheckBox::toggled, plot, &Axon3DWidget::setOrtho);
+    QObject::connect(darkBg, &QCheckBox::toggled, plot, [plot](bool on) {
+        plot->setBackgroundColor(on ? QColor::fromRgbF(0.12, 0.12, 0.14)
+                                    : QColor::fromRgbF(0.92, 0.92, 0.94));
+    });
+    QObject::connect(logZ, &QCheckBox::toggled, plot, [plot](bool on) {
+        plot->setAxisLog(2, on);
+    });
+    QObject::connect(hud, &QCheckBox::toggled, plot, &Axon3DWidget::setPerfHudVisible);
     QObject::connect(stride, &QPushButton::clicked, plot, [plot, &bigStride]() {
         bigStride = !bigStride;
         plot->setMeshStride(bigStride ? 4u : 1u);
