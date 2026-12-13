@@ -1,0 +1,172 @@
+//! CPU mesh generation with normals and vertex colors.
+
+use crate::{ColorRgba, GridData, LinearColormap, Triple};
+
+/// Interleaved-friendly colored triangle mesh.
+#[derive(Debug, Clone, Default)]
+pub struct ColoredMesh {
+    /// Positions.
+    pub positions: Vec<Triple>,
+    /// Normals.
+    pub normals: Vec<Triple>,
+    /// Vertex colors.
+    pub colors: Vec<ColorRgba>,
+    /// Indices.
+    pub indices: Vec<u32>,
+}
+
+impl ColoredMesh {
+    /// Triangle count.
+    pub fn triangle_count(&self) -> usize {
+        self.indices.len() / 3
+    }
+}
+
+/// Build colored mesh from grid + colormap.
+pub fn mesh_from_grid_colored(grid: &GridData, cmap: &LinearColormap) -> ColoredMesh {
+    mesh_from_grid_colored_ex(grid, cmap, false)
+}
+
+/// Build colored mesh; when `log_z` is set, colormap uses log of positive Z.
+pub fn mesh_from_grid_colored_ex(
+    grid: &GridData,
+    cmap: &LinearColormap,
+    log_z: bool,
+) -> ColoredMesh {
+    let cols = grid.cols as usize;
+    let rows = grid.rows as usize;
+    if cols < 2 || rows < 2 {
+        return ColoredMesh::default();
+    }
+
+    let hull = grid.hull();
+    let (zmin, zmax) = if log_z {
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        for v in &grid.z {
+            if *v > 0.0 {
+                lo = lo.min(*v);
+                hi = hi.max(*v);
+            }
+        }
+        if !lo.is_finite() {
+            (hull.min.z, hull.max.z)
+        } else {
+            (lo.ln(), hi.ln())
+        }
+    } else {
+        (hull.min.z, hull.max.z)
+    };
+
+    let mut positions = Vec::with_capacity(cols * rows);
+    let mut colors = Vec::with_capacity(cols * rows);
+    for r in 0..rows {
+        for c in 0..cols {
+            let p = Triple::new(grid.x_at(c as u32), grid.y_at(r as u32), grid.z_at(c as u32, r as u32));
+            positions.push(p);
+            let cv = if log_z && p.z > 0.0 { p.z.ln() } else { p.z };
+            colors.push(cmap.map(cv, zmin, zmax));
+        }
+    }
+
+    let mut normals = vec![Triple::zero(); cols * rows];
+    let mut indices = Vec::with_capacity((cols - 1) * (rows - 1) * 6);
+    for r in 0..(rows - 1) {
+        for c in 0..(cols - 1) {
+            let i0 = (r * cols + c) as u32;
+            let i1 = i0 + 1;
+            let i2 = i0 + cols as u32;
+            let i3 = i2 + 1;
+            indices.extend_from_slice(&[i0, i2, i1, i1, i2, i3]);
+            accumulate_normal(&positions, &mut normals, i0, i2, i1);
+            accumulate_normal(&positions, &mut normals, i1, i2, i3);
+        }
+    }
+    for n in &mut normals {
+        let len = n.length();
+        if len > 1e-12 {
+            *n = Triple::new(n.x / len, n.y / len, n.z / len);
+        } else {
+            *n = Triple::new(0.0, 0.0, 1.0);
+        }
+    }
+
+    ColoredMesh {
+        positions,
+        normals,
+        colors,
+        indices,
+    }
+}
+
+fn accumulate_normal(pos: &[Triple], normals: &mut [Triple], ia: u32, ib: u32, ic: u32) {
+    let a = pos[ia as usize];
+    let b = pos[ib as usize];
+    let c = pos[ic as usize];
+    let ab = b - a;
+    let ac = c - a;
+    let nx = ab.y * ac.z - ab.z * ac.y;
+    let ny = ab.z * ac.x - ab.x * ac.z;
+    let nz = ab.x * ac.y - ab.y * ac.x;
+    let n = Triple::new(nx, ny, nz);
+    for idx in [ia, ib, ic] {
+        let cur = normals[idx as usize];
+        normals[idx as usize] = cur + n;
+    }
+}
+
+/// Axis box wire lines (12 edges) in world space.
+pub fn axis_box_lines(hull: crate::Hull) -> Vec<[Triple; 2]> {
+    let a = hull.min;
+    let b = hull.max;
+    let corners = [
+        Triple::new(a.x, a.y, a.z),
+        Triple::new(b.x, a.y, a.z),
+        Triple::new(b.x, b.y, a.z),
+        Triple::new(a.x, b.y, a.z),
+        Triple::new(a.x, a.y, b.z),
+        Triple::new(b.x, a.y, b.z),
+        Triple::new(b.x, b.y, b.z),
+        Triple::new(a.x, b.y, b.z),
+    ];
+    let edges = [
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 0),
+        (4, 5),
+        (5, 6),
+        (6, 7),
+        (7, 4),
+        (0, 4),
+        (1, 5),
+        (2, 6),
+        (3, 7),
+    ];
+    edges
+        .iter()
+        .map(|&(i, j)| [corners[i], corners[j]])
+        .collect()
+}
+
+/// Color-legend quad strip in NDC-ish vertical bar (CPU helper for legend samples).
+pub fn legend_color_samples(cmap: &LinearColormap, steps: usize) -> Vec<ColorRgba> {
+    let steps = steps.max(2);
+    (0..steps)
+        .map(|i| cmap.map_norm(i as f32 / (steps - 1) as f32))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colored_mesh_has_normals() {
+        let g = GridData::from_z(vec![0.0, 0.0, 0.0, 1.0], 2, 2, 0.0, 1.0, 0.0, 1.0).unwrap();
+        let m = mesh_from_grid_colored(&g, &LinearColormap::default());
+        assert_eq!(m.triangle_count(), 2);
+        assert_eq!(m.normals.len(), 4);
+        assert_eq!(m.colors.len(), 4);
+    }
+}

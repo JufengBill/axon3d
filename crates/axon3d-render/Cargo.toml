@@ -1,0 +1,12 @@
+[package]
+name = "axon3d-render"
+description = "GPU rendering backends for Axon3D (OpenGL / glow)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+axon3d-core = { workspace = true }
+glow = "0.16"

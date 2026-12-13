@@ -1,0 +1,5 @@
+Axon3D
+Copyright (c) 2026 Axon3D contributors
+
+Axon3D is an original Rust implementation of a 3D plotting engine,
+licensed under MIT OR Apache-2.0. See LICENSE-MIT and LICENSE-APACHE.

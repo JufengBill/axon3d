@@ -1,0 +1,16 @@
+[package]
+name = "axon3d-ffi"
+description = "C ABI for Axon3D (cdylib for Qt/C++)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[lib]
+name = "axon3d"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+axon3d-core = { workspace = true }
+axon3d-render = { workspace = true }

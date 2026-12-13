@@ -1,0 +1,38 @@
+# qmake / Qt Creator / MSVC
+tmp/
+debug/
+release/
+lib/
+Makefile
+Makefile.Debug
+Makefile.Release
+.qmake.stash
+*.user
+*.qtvscr
+*.pdb
+*.obj
+*.ilk
+*.exp
+*.idb
+*.suo
+*.ncb
+*.aps
+moc_*.cpp
+ui_*.h
+qrc_*.cpp
+
+# Rust
+/target/
+**/target/
+
+# IDE / OS
+.vs/
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Generated FFI headers (regenerate via cbindgen)
+# bindings/cpp/axon3d.h is the curated C ABI source of truth
