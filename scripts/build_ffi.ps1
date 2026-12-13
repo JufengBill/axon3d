@@ -5,4 +5,12 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;" + $env:Path
 $env:CARGO_TARGET_DIR = Join-Path $root 'target'
 Set-Location $root
 cargo build -p axon3d-ffi --release
-Write-Host "Output: $env:CARGO_TARGET_DIR\release\axon3d.dll"
+$rel = Join-Path $env:CARGO_TARGET_DIR 'release'
+$dll = Join-Path $rel 'axon3d.dll'
+$implib = Join-Path $rel 'axon3d.dll.lib'
+$msvcLib = Join-Path $rel 'axon3d.lib'
+if (Test-Path $implib) {
+    Copy-Item -Force $implib $msvcLib
+    Write-Host "Import lib: $msvcLib (from axon3d.dll.lib)"
+}
+Write-Host "Output: $dll"

@@ -20,6 +20,10 @@ win32 {
     }
 }
 
-QT += widgets opengl
-win32:QT += openglwidgets
-greaterThan(QT_MAJOR_VERSION, 5): QT += openglwidgets
+QT += widgets
+# Qt5: QOpenGLWidget lives in widgets + opengl; Qt6: openglwidgets module
+greaterThan(QT_MAJOR_VERSION, 5) {
+    QT += openglwidgets
+} else {
+    QT += opengl
+}
