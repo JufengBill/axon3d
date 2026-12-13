@@ -1,14 +1,13 @@
 Axon3D
 Copyright (c) 2026 Axon3D contributors
 
-This project includes a from-scratch Rust implementation of a 3D plotting
-engine. Public API concepts and the retained C++ reference tree are inspired by
-QwtPlot3D:
+Axon3D is an original Rust implementation of a 3D plotting engine.
+Public API concepts are inspired by QwtPlot3D; the historical license text
+is preserved at docs/COPYING.QwtPlot3D for attribution:
 
   QwtPlot3D
   Copyright (C) 2003-2005 Michael Bieber
-  License: zlib-style (see COPYING)
+  License: zlib-style (see docs/COPYING.QwtPlot3D)
 
 The product name Axon3D is independent of Qwt / QwtPlot3D.
-Altered / derived reference sources in this repository are plainly marked by
-being hosted outside the original upstream distribution.
+Legacy QwtPlot3D C++/Qt sources are not shipped in this repository.

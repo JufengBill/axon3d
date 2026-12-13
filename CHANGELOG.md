@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Removed
+
+- Legacy QwtPlot3D C++/Qt tree (`src/`, `include/`, old `examples/`, `3rdparty/gl2ps`, qmake/`HYPlotGraph` project files)
+- Attribution retained in `docs/COPYING.QwtPlot3D` and `NOTICE`
+
 ## 0.1.0 — 2026-12-13
 
 ### Added
@@ -15,5 +22,5 @@
 
 ### Notes
 
-- Inspired by QwtPlot3D; legacy C++ sources kept as reference only
+- Inspired by QwtPlot3D (attribution only; no upstream sources in tree after cleanup branch)
 - HYCode integration deferred (feature-flag dual track later)

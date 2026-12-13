@@ -7,7 +7,7 @@ Recorded 2026-12-13.
 | 1 | First render backend | **OpenGL first**; C ABI must not hard-bind the backend (wgpu later OK) |
 | 2 | OROS isometric / face-wall | **Open source** (first-class in core, not HY-only plugin) |
 | 3 | Hosting | **GitHub** (primary); Gitee mirror optional later |
-| 4 | Branding | **Axon3D** — no “Qwt” / “qwtplot3d” in product identity (legacy tree kept as reference only) |
+| 4 | Branding | **Axon3D** — no “Qwt” / “qwtplot3d” in product identity; legacy C++ tree removed from repo |
 | 5 | Staffing | **Dedicated** owner → Phase 1–3 target **~3 months** (not 6–9 mo part-time) |
 
 ## Implications

@@ -1,7 +1,7 @@
 # Axon3D
 
 Rust 3D surface/plot engine with a stable C ABI for Qt / C++ hosts.
-Inspired by [QwtPlot3D](https://qwtplot3d.sourceforge.net/) (reference sources kept in-tree); public identity is **Axon3D** only.
+API concepts inspired by [QwtPlot3D](https://qwtplot3d.sourceforge.net/); public identity is **Axon3D** only.
 
 **Repo:** https://github.com/JufengBill/axon3d
 
@@ -14,23 +14,42 @@ Inspired by [QwtPlot3D](https://qwtplot3d.sourceforge.net/) (reference sources k
 - Mesh stride downsampling for large grids
 - Qt `QOpenGLWidget` host + `examples/qt_surface`
 
-## Build (Rust)
+## How to test
 
-```bash
-rustup default stable   # MSVC on Windows
+### 1) Rust unit tests (no Qt)
+
+```powershell
+$env:Path = "$env:USERPROFILE\.cargo\bin;" + $env:Path
 cargo test --workspace
-cargo build -p axon3d-ffi --release
-# → target/release/axon3d.dll (Windows)
 ```
 
-## Build Qt demo
+### 2) Build the native library
 
-```bash
-cargo build -p axon3d-ffi --release
-cd examples/qt_surface
+```powershell
+.\scripts\build_ffi.ps1
+# → target\release\axon3d.dll
+```
+
+### 3) Qt visual demo
+
+```powershell
+cd examples\qt_surface
 qmake qt_surface.pro
-# nmake / mingw32-make / jom
+# then nmake / jom / mingw32-make
 ```
+
+Put `target\release\axon3d.dll` next to the exe (or on `PATH`).
+
+**Demo checks**
+
+| Action | Expect |
+|---|---|
+| Window opens | Colored sinc surface + axis box + color bar |
+| Left-drag | Rotates (or OROS skew when checkbox on) |
+| Wheel | Zoom |
+| Toggle stride | Mesh density changes; drag stays smooth |
+| Add mid cursor | Yellow overlay polyline on surface |
+| Save PNG | Writes `axon3d_qt_surface.png` |
 
 ## Layout
 
@@ -39,12 +58,11 @@ crates/axon3d-core|render|ffi
 bindings/cpp/axon3d.h
 bindings/qt/Axon3DWidget.*
 examples/qt_surface/
-docs/   # DECISIONS, capability-matrix, ABI, PERF
-src/ include/   # legacy C++ reference only
+docs/
+scripts/build_ffi.ps1
 ```
 
 ## License
 
-- Historical QwtPlot3D sources: `COPYING` (zlib-style).
-- New Axon3D code: MIT OR Apache-2.0.
-- See `NOTICE`.
+- New Axon3D code: MIT OR Apache-2.0
+- QwtPlot3D attribution: `docs/COPYING.QwtPlot3D` + `NOTICE`
